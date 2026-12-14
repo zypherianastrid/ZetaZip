@@ -54,46 +54,46 @@
     <td align="center"><strong>Extract Archive &amp; Smart Extract</strong></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/01-create-archive.png" alt="Create Archive" width="100%"/></td>
-    <td><img src="docs/screenshots/02-extract-archive.png" alt="Extract Archive" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.7.0/01-create-archive.png" alt="Create Archive" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.7.0/02-extract-archive.png" alt="Extract Archive" width="100%"/></td>
   </tr>
   <tr>
     <td align="center"><strong>WinRAR-Style Quick Mini-Window</strong></td>
     <td align="center"><strong>Folder Context Menu Quick Compress</strong></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/08-mini-window.png" alt="Mini Window" width="100%"/></td>
-    <td><img src="docs/screenshots/09-quick-compress.png" alt="Quick Compress Window" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.7.0/08-mini-window.png" alt="Mini Window" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.7.0/09-quick-compress.png" alt="Quick Compress Window" width="100%"/></td>
   </tr>
   <tr>
     <td align="center"><strong>Batch Quick Compress (Separate Archives)</strong></td>
     <td align="center"><strong>Batch Extract (Multi-Select Archives)</strong></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/10-batch-compress.png" alt="Batch Quick Compress" width="100%"/></td>
-    <td><img src="docs/screenshots/11-batch-extract.png" alt="Batch Extract" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.7.0/10-batch-compress.png" alt="Batch Quick Compress" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.7.0/11-batch-extract.png" alt="Batch Extract" width="100%"/></td>
   </tr>
   <tr>
     <td align="center"><strong>Dual-Pane Archive Browser &amp; Inspector</strong></td>
     <td align="center"><strong>Settings, Accent &amp; Hybrid GPU Acceleration (v1.7.0)</strong></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/03-browse-dual-pane.png" alt="Dual Pane Browse" width="100%"/></td>
-    <td><img src="docs/screenshots/06-settings-gpu-accel.png" alt="Settings GPU Acceleration" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.7.0/03-browse-dual-pane.png" alt="Dual Pane Browse" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.7.0/06-settings-gpu-accel.png" alt="Settings GPU Acceleration" width="100%"/></td>
   </tr>
   <tr>
     <td align="center"><strong>Checksums &amp; Multi-Algorithm Hasher</strong></td>
     <td align="center"><strong>Ed25519 Signing &amp; Cascade Vault</strong></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/04-tools-checksum.png" alt="Checksums and Multi-Algorithm Hasher" width="100%"/></td>
-    <td><img src="docs/screenshots/05-tools-security.png" alt="Security Tools" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.7.0/04-tools-checksum.png" alt="Checksums and Multi-Algorithm Hasher" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.7.0/05-tools-security.png" alt="Security Tools" width="100%"/></td>
   </tr>
   <tr>
     <td align="center" colspan="2"><strong>Real-Time Queue &amp; Transfers</strong></td>
   </tr>
   <tr>
-    <td align="center" colspan="2"><img src="docs/screenshots/07-queue-transfers.png" alt="Transfer Queue" width="82%"/></td>
+    <td align="center" colspan="2"><img src="docs/screenshots/v1.7.0/07-queue-transfers.png" alt="Transfer Queue" width="82%"/></td>
   </tr>
 </table>
 

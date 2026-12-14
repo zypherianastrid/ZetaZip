@@ -10,7 +10,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-DOCS_SHOT_DIR = PROJECT_ROOT / "docs" / "screenshots"
+DOCS_SHOT_DIR = PROJECT_ROOT / "docs" / "screenshots" / "v1.7.0"
 PORT = 1441
 BASE_URL = f"http://127.0.0.1:{PORT}"
 
@@ -76,16 +76,28 @@ def main() -> None:
             page.wait_for_timeout(250)
             page.screenshot(path=str(DOCS_SHOT_DIR / "02-extract-archive.png"))
 
-            # 07 Queue
+            # 07 Queue (load sample transfers so bars & controls are showcased cleanly)
             page.get_by_test_id("sidebar-nav-queue").click()
             page.get_by_test_id("queue-view").wait_for(state="visible", timeout=3000)
+            sample_btn = page.get_by_test_id("queue-sample-btn")
+            if sample_btn.count() == 0:
+                sample_btn = page.get_by_role("button", name="Load sample queue").or_(
+                    page.locator('[data-testid="queue-view"] [role="button"]', has_text="Load sample queue")
+                )
+            if sample_btn.count() > 0:
+                sample_btn.first.click()
+                page.wait_for_timeout(200)
             page.mouse.move(720, 20)
             page.wait_for_timeout(250)
             page.screenshot(path=str(DOCS_SHOT_DIR / "07-queue-transfers.png"))
 
-            # 04 Tools Checksum + 05 Tools Security
+            # 04 Tools Checksum (compute sample hashes) + 05 Tools Security
             page.get_by_test_id("sidebar-nav-tools").click()
             page.get_by_test_id("tools-view").wait_for(state="visible", timeout=3000)
+            calc_btn = page.locator('[data-testid="tools-view"] [role="button"]', has_text="Compute Hash")
+            if calc_btn.count() > 0:
+                calc_btn.first.click()
+                page.wait_for_timeout(250)
             page.mouse.move(720, 20)
             page.wait_for_timeout(250)
             page.screenshot(path=str(DOCS_SHOT_DIR / "04-tools-checksum.png"))

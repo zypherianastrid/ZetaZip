@@ -54,46 +54,46 @@
     <td align="center"><strong>Ekstrak Arsip &amp; Ekstrak Cerdas</strong></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/01-create-archive.png" alt="Buat Arsip" width="100%"/></td>
-    <td><img src="docs/screenshots/02-extract-archive.png" alt="Ekstrak Arsip" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.7.0/01-create-archive.png" alt="Buat Arsip" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.7.0/02-extract-archive.png" alt="Ekstrak Arsip" width="100%"/></td>
   </tr>
   <tr>
     <td align="center"><strong>Mini-Window Ekstraksi Cepat</strong></td>
     <td align="center"><strong>Quick Compress dari Klik-Kanan Folder</strong></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/08-mini-window.png" alt="Mini Window" width="100%"/></td>
-    <td><img src="docs/screenshots/09-quick-compress.png" alt="Quick Compress Folder" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.7.0/08-mini-window.png" alt="Mini Window" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.7.0/09-quick-compress.png" alt="Quick Compress Folder" width="100%"/></td>
   </tr>
   <tr>
     <td align="center"><strong>Batch Quick Compress (Arsip Terpisah per Item)</strong></td>
     <td align="center"><strong>Batch Extract (Ekstrak Banyak Arsip Sekaligus)</strong></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/10-batch-compress.png" alt="Batch Quick Compress" width="100%"/></td>
-    <td><img src="docs/screenshots/11-batch-extract.png" alt="Batch Extract" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.7.0/10-batch-compress.png" alt="Batch Quick Compress" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.7.0/11-batch-extract.png" alt="Batch Extract" width="100%"/></td>
   </tr>
   <tr>
     <td align="center"><strong>Browser Arsip Dual-Pane &amp; Inspector</strong></td>
     <td align="center"><strong>Pengaturan, Warna Aksen &amp; GPU Hybrid (v1.7.0)</strong></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/03-browse-dual-pane.png" alt="Browser Dual Pane" width="100%"/></td>
-    <td><img src="docs/screenshots/06-settings-gpu-accel.png" alt="Pengaturan Akselerasi GPU" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.7.0/03-browse-dual-pane.png" alt="Browser Dual Pane" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.7.0/06-settings-gpu-accel.png" alt="Pengaturan Akselerasi GPU" width="100%"/></td>
   </tr>
   <tr>
     <td align="center"><strong>Checksum &amp; Hasher Multi-Algoritma</strong></td>
     <td align="center"><strong>Ed25519 Signing &amp; Cascade Vault</strong></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/04-tools-checksum.png" alt="Checksum & Hasher" width="100%"/></td>
-    <td><img src="docs/screenshots/05-tools-security.png" alt="Alat Keamanan" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.7.0/04-tools-checksum.png" alt="Checksum & Hasher" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.7.0/05-tools-security.png" alt="Alat Keamanan" width="100%"/></td>
   </tr>
   <tr>
     <td align="center" colspan="2"><strong>Antrean Transfer Real-Time</strong></td>
   </tr>
   <tr>
-    <td align="center" colspan="2"><img src="docs/screenshots/07-queue-transfers.png" alt="Antrean Transfer" width="82%"/></td>
+    <td align="center" colspan="2"><img src="docs/screenshots/v1.7.0/07-queue-transfers.png" alt="Antrean Transfer" width="82%"/></td>
   </tr>
 </table>
 
