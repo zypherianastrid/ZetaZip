@@ -65,8 +65,8 @@ import type { PerfHardwareProfile } from './bindings/PerfHardwareProfile';
 import type { SecurityLimits } from './bindings/SecurityLimits';
 
 export const DEFAULT_SECURITY_LIMITS: SecurityLimits = {
-  maxEntries: 100_000,
-  maxTotalUncompressedBytes: 16 * 1024 * 1024 * 1024,
+  maxEntries: 500_000,
+  maxTotalUncompressedBytes: 64 * 1024 * 1024 * 1024,
   maxCompressionRatio: 100,
 };
 
@@ -288,6 +288,18 @@ export async function getArchiveComment(archivePath: string): Promise<string | n
 
 export async function setArchiveComment(archivePath: string, comment: string): Promise<void> {
   return invoke<void>('set_archive_comment', { archivePath, comment });
+}
+
+export async function encryptArchiveWithPassword(
+  archivePath: string,
+  newPassword: string,
+  currentPassword?: string
+): Promise<void> {
+  return invoke<void>('encrypt_archive_with_password', {
+    archivePath,
+    newPassword,
+    currentPassword: currentPassword ?? null,
+  });
 }
 
 export async function convertArchiveJob(

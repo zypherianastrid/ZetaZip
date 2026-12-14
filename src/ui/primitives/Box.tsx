@@ -11,10 +11,20 @@ export type BoxElement =
   | 'section'
   | 'h1'
   | 'h2'
-  | 'h3';
+  | 'h3'
+  | 'table'
+  | 'thead'
+  | 'tbody'
+  | 'tr'
+  | 'th'
+  | 'td'
+  | 'dl'
+  | 'dt'
+  | 'dd';
 
 export interface BoxProps extends React.HTMLAttributes<HTMLElement> {
   as?: BoxElement;
+  scope?: string;
   'data-tauri-drag-region'?: boolean | string;
 }
 

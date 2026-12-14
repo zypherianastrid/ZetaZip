@@ -63,13 +63,14 @@ def run_nanazip_parity_checks() -> None:
             page.on("pageerror", lambda err: errors.append(str(err)))
             page.goto(BASE_URL, wait_until="networkidle")
 
-            # 1. Verify arcpress-icon.svg brand logo in TitleBar (default dark mode matching AarchivePeak-Redesign)
-            logo_img = page.locator(".ap-titlebar-logo img")
+            # 1. Verify ZetaZip brand logo mark in TitleBar
+            logo_img = page.locator(".zz-titlebar-brand img[src*='zetazip-logo.svg']")
             assert logo_img.count() == 1, "Brand logo img missing in TitleBar"
-            assert "arcpress-icon.svg" in (logo_img.get_attribute("src") or ""), "Expected arcpress-icon.svg logo"
+            assert page.evaluate("document.querySelector('.zz-titlebar-brand img')?.naturalWidth > 0")
             assert_zero_forbidden_native(page)
 
-            # 2. Drop file in CreateView, switch to Settings & back -> queued file persists ([OPTIMASI-08])
+            # 2. Switch to CreateView, drop file, switch to Settings & back -> queued file persists ([OPTIMASI-08])
+            page.get_by_test_id("toolbar-new-archive").click()
             page.evaluate(
                 """() => {
                     const dz = document.querySelector('[data-testid="create-dropzone"]');
@@ -103,25 +104,18 @@ def run_nanazip_parity_checks() -> None:
             adv_text = page.get_by_test_id("extract-advanced-panel").inner_text()
             assert "ElimDup" in adv_text and "Zone.Identifier" in adv_text
 
-            # 4. BrowseView NanaZip Info modal (Alt+Enter) + F9 detail panel toggle
+            # 4. BrowseView Info modal (Alt+Enter)
             page.get_by_test_id("sidebar-nav-browse").click()
-            page.evaluate(
-                """() => {
-                    const dz = document.querySelector('[data-testid="browse-dropzone"]');
-                    const dt = new DataTransfer();
-                    dt.items.add(new File(['zip'], 'demo.zip', { type: 'application/zip' }));
-                    dz.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
-                }"""
-            )
-            page.get_by_test_id("browse-info-btn").wait_for(state="visible", timeout=2000)
+            page.get_by_test_id("browse-table").wait_for(state="visible", timeout=2000)
             page.keyboard.press("Alt+Enter")
             info_modal = page.get_by_test_id("browse-info-modal")
             info_modal.wait_for(state="visible", timeout=2000)
-            assert "demo.zip" in info_modal.inner_text()
+            assert "brand-assets.zip" in info_modal.inner_text()
             page.keyboard.press("Escape")
             info_modal.wait_for(state="hidden", timeout=2000)
 
             # 5. ToolsView Rich NanaZip Hasher (all 7 algorithms)
+            page.get_by_test_id("toolbar-new-archive").click()
             page.get_by_test_id("sidebar-nav-queue").click()
             page.get_by_test_id("queue-tools-btn").click()
             page.get_by_test_id("tools-checksum-run").click()

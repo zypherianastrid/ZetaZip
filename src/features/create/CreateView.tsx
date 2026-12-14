@@ -549,8 +549,15 @@ export function CreateView({
       : 'sevenZ';
 
   return (
-    <Stack gap="16px" flex={1} style={{ minHeight: 0 }} data-testid="create-view">
-      <Stack gap="4px">
+    <Stack gap="0" flex={1} style={{ minHeight: 0 }} data-testid="create-view">
+      <Stack
+        gap="4px"
+        style={{
+          padding: '18px 24px 14px',
+          borderBottom: '0.5px solid var(--zz-hair)',
+          flex: 'none',
+        }}
+      >
         <Text as="h1" variant="h1">
           {t.create.title}
         </Text>
@@ -558,12 +565,14 @@ export function CreateView({
       </Stack>
 
       {jobError ? (
-        <Banner
-          tone="danger"
-          title={jobError.title}
-          description={`${jobError.description} ${jobError.suggestion}`}
-          onDismiss={() => setJobError(null)}
-        />
+        <Box style={{ padding: '12px 24px 0' }}>
+          <Banner
+            tone="danger"
+            title={jobError.title}
+            description={`${jobError.description} ${jobError.suggestion}`}
+            onDismiss={() => setJobError(null)}
+          />
+        </Box>
       ) : null}
 
       <Box className="ap-create-split">
@@ -684,15 +693,15 @@ export function CreateView({
         <Box
           className="ap-card"
           style={{
-            padding: '16px 18px',
+            padding: '20px 24px',
             display: 'flex',
             flexDirection: 'column',
             minHeight: 0,
             overflow: 'hidden',
           }}
         >
-          <ScrollArea style={{ flex: 1, marginRight: '-12px', paddingRight: '20px' }}>
-            <Stack gap="12px" style={{ paddingBottom: '4px' }}>
+          <ScrollArea style={{ flex: 1, marginRight: '-12px' }}>
+            <Stack gap="12px" style={{ padding: '4px 20px 10px 4px' }}>
               <Stack direction="row" align="center" gap="8px">
                 <Icon name="settings" size={16} style={{ color: 'var(--accent)' }} />
                 <Text variant="title">
@@ -1027,15 +1036,19 @@ export function CreateView({
                 data-testid="create-output-path"
               />
             </Box>
-            <Stack style={{ textAlign: 'right', flex: 'none' }}>
-              <Text variant="mono" weight="medium">
+            <Stack gap="2px" style={{ textAlign: 'right', flex: 'none' }}>
+              <Text variant="mono" weight="medium" style={{ fontSize: '12px', lineHeight: '16px' }}>
                 {estimating
                   ? t.create.estimating
                   : sources.length > 0
                     ? `≈ ${formatBytes(estimatedBytes, locale)}`
                     : '—'}
               </Text>
-              <Text variant="mono" tone={sources.length > 0 ? 'success' : 'muted'}>
+              <Text
+                variant="mono"
+                tone={sources.length > 0 ? 'success' : 'muted'}
+                style={{ fontSize: '12px', lineHeight: '16px' }}
+              >
                 {sources.length > 0
                   ? `${t.create.fromTotal} ${formatBytes(totalInputBytes, locale)} · ${t.create.savings} ${savingsPct}%`
                   : t.create.noFilesError}

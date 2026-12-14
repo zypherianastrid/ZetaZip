@@ -2,8 +2,8 @@
   /* ProgressBar (6px sleek track on bg-dim) */
   .ap-progress-track {
     height: 6px;
-    border-radius: var(--radius-pill);
-    background-color: var(--bg-dim);
+    border-radius: 4px;
+    background-color: var(--zz-search-bg);
     overflow: hidden;
     width: 100%;
     position: relative;
@@ -12,7 +12,7 @@
   .ap-progress-fill {
     height: 100%;
     width: 100%;
-    border-radius: var(--radius-pill);
+    border-radius: 4px;
     background-color: var(--accent);
     transform-origin: left center;
     transition: transform var(--duration-base) var(--ease-out);
@@ -30,19 +30,19 @@
     position: absolute;
     inset: 0;
     width: 45%;
-    border-radius: var(--radius-pill);
+    border-radius: 4px;
     background-color: var(--accent);
     animation: ap-shimmer 1.2s var(--ease-standard) infinite;
   }
 
-  /* Badge (4px sharp bordered chips matching AarchivePeak-Redesign) */
+  /* Badge (soft tonal rounded chips, no border) */
   .ap-badge {
     display: inline-flex;
     align-items: center;
     gap: 5px;
     padding: 3px 8px;
-    border-radius: var(--radius-xs);
-    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    border: 0;
     font-size: var(--text-sm);
     font-weight: var(--font-medium);
     font-variant-numeric: tabular-nums;
@@ -119,14 +119,14 @@
     flex: 1;
     gap: 10px;
     padding: 32px 24px;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    background-color: var(--bg-sunken);
+    border: 0;
+    border-radius: var(--radius-lg);
+    background-color: var(--zz-pane);
   }
 
   .ap-empty-state[data-surface='dropzone'] {
-    border: 1px dashed var(--border-dashed);
-    background-color: var(--bg-dropzone);
+    border: 0;
+    background-color: var(--zz-search-bg);
   }
 
   .ap-empty-state[data-surface='quiet'] {
@@ -137,9 +137,9 @@
   .ap-empty-icon {
     width: 44px;
     height: 44px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-md);
     background-color: var(--bg-elevated);
-    border: 1px solid var(--border-subtle);
+    border: 0;
     color: var(--accent);
     display: flex;
     align-items: center;
@@ -156,9 +156,9 @@
 
   .ap-format-chip {
     padding: 4px 10px;
-    border-radius: var(--radius-xs);
+    border-radius: var(--radius-sm);
     background-color: var(--bg-elevated);
-    border: 1px solid var(--border-subtle);
+    border: 0;
     font-family: var(--font-mono);
     font-weight: var(--font-medium);
     color: var(--text-secondary);
@@ -172,14 +172,14 @@
     gap: 12px;
     padding: 10px 14px;
     border-radius: var(--radius-md);
-    border: 1px solid var(--border-subtle);
+    border: 0;
     background-color: var(--bg-surface);
     animation: ap-scale-in var(--duration-base) var(--ease-out);
   }
 
   .ap-banner[data-tone='info'] {
     border-color: var(--border-subtle);
-    background-color: var(--accent-subtle);
+    background-color: var(--zz-raised);
   }
 
   .ap-banner[data-tone='success'] {
@@ -211,8 +211,8 @@
     z-index: var(--z-tooltip);
     padding: 6px 10px;
     border-radius: var(--radius-sm);
-    background-color: var(--bg-dim);
-    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-elevated);
+    border: 0;
     box-shadow: var(--shadow-overlay);
     color: var(--text-primary);
     font-size: var(--text-sm);
@@ -252,7 +252,7 @@
     padding: 12px 14px;
     border-radius: var(--radius-lg);
     background-color: var(--bg-surface);
-    border: 1px solid var(--border-subtle);
+    border: 0;
     box-shadow: var(--shadow-overlay);
     display: flex;
     align-items: center;

@@ -154,9 +154,20 @@ export function QueueView() {
   };
 
   return (
-    <Stack gap="16px" flex={1} style={{ minHeight: 0 }} data-testid="queue-view">
-      {/* Header matching Queue.dc.html */}
-      <Stack direction="row" align="center" justify="space-between" gap="12px" wrap="wrap">
+    <Stack gap="0" flex={1} style={{ minHeight: 0 }} data-testid="queue-view">
+      {/* Header matching ZetaZip unified chrome */}
+      <Stack
+        direction="row"
+        align="center"
+        justify="space-between"
+        gap="12px"
+        wrap="wrap"
+        style={{
+          padding: '18px 24px 14px',
+          borderBottom: '0.5px solid var(--zz-hair)',
+          flex: 'none',
+        }}
+      >
         <Stack gap="4px">
           <Text as="h1" variant="h1">
             {t.queue.title}
@@ -238,7 +249,7 @@ export function QueueView() {
         </Box>
       ) : (
         <ScrollArea style={{ flex: 1 }}>
-          <Stack gap="12px" style={{ paddingRight: '10px' }}>
+          <Stack gap="12px" style={{ padding: '18px 24px' }}>
             {visibleJobs.map((job) => {
               const badge = statusBadgeFor(job.status, locale);
               const isActive = job.status === 'running' || job.status === 'paused';

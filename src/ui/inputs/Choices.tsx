@@ -1,4 +1,5 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Box } from '@/ui/primitives/Box';
 import { Stack } from '@/ui/primitives/Stack';
 import { Text } from '@/ui/primitives/Text';
@@ -36,16 +37,65 @@ export function Select<T extends string>({
     Math.max(0, options.findIndex((o) => o.value === value))
   );
   const rootRef = useRef<HTMLElement | null>(null);
+  const triggerRef = useRef<HTMLElement | null>(null);
+  const menuRef = useRef<HTMLElement | null>(null);
   const labelId = useId();
   const listId = useId();
   const { isPresent, phase, onAnimationEnd } = usePresence(open, 240);
+  const [menuPos, setMenuPos] = useState<{
+    left: number;
+    width: number;
+    top?: number;
+    bottom?: number;
+    maxHeight: number;
+    origin: string;
+  } | null>(null);
 
   const selected = options.find((o) => o.value === value) ?? options[0];
+
+  const updateMenuPosition = useCallback(() => {
+    const trig = triggerRef.current;
+    if (!trig) return;
+    const rect = trig.getBoundingClientRect();
+    const estHeight = Math.min(260, options.length * 36 + 12);
+    const spaceBelow = window.innerHeight - rect.bottom - 8;
+    const spaceAbove = rect.top - 8;
+    const openUp = spaceBelow < estHeight && spaceAbove > spaceBelow;
+    if (openUp) {
+      setMenuPos({
+        left: rect.left,
+        width: rect.width,
+        bottom: window.innerHeight - rect.top + 4,
+        maxHeight: Math.min(260, Math.max(120, spaceAbove)),
+        origin: 'bottom center',
+      });
+    } else {
+      setMenuPos({
+        left: rect.left,
+        width: rect.width,
+        top: rect.bottom + 4,
+        maxHeight: Math.min(260, Math.max(120, spaceBelow)),
+        origin: 'top center',
+      });
+    }
+  }, [options.length]);
+
+  useLayoutEffect(() => {
+    if (!isPresent) return;
+    updateMenuPosition();
+    window.addEventListener('resize', updateMenuPosition);
+    window.addEventListener('scroll', updateMenuPosition, true);
+    return () => {
+      window.removeEventListener('resize', updateMenuPosition);
+      window.removeEventListener('scroll', updateMenuPosition, true);
+    };
+  }, [isPresent, updateMenuPosition]);
 
   useEffect(() => {
     if (!open) return;
     const onOutside = (event: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      if (!rootRef.current?.contains(target) && !menuRef.current?.contains(target)) {
         setOpen(false);
       }
     };
@@ -101,6 +151,7 @@ export function Select<T extends string>({
         </Text>
       ) : null}
       <Box
+        ref={triggerRef}
         role="combobox"
         tabIndex={disabled ? -1 : 0}
         aria-expanded={open}
@@ -120,38 +171,50 @@ export function Select<T extends string>({
         <Icon name="chevron-down" size={16} className="ap-select-chevron" />
       </Box>
 
-      {isPresent ? (
-        <Box
-          id={listId}
-          role="listbox"
-          data-phase={phase}
-          className="ap-select-menu"
-          onAnimationEnd={onAnimationEnd}
-        >
-          {options.map((opt, idx) => (
+      {isPresent && menuPos && typeof document !== 'undefined'
+        ? createPortal(
             <Box
-              key={opt.value}
-              role="option"
-              aria-selected={opt.value === value}
-              data-focused={focusedIdx === idx ? 'true' : 'false'}
-              data-testid={testId ? `${testId}-option-${opt.value}` : undefined}
-              className="ap-select-option"
-              onMouseEnter={() => setFocusedIdx(idx)}
-              onClick={() => commitIdx(idx)}
+              ref={menuRef}
+              id={listId}
+              role="listbox"
+              data-phase={phase}
+              className="ap-select-menu"
+              style={{
+                left: `${menuPos.left}px`,
+                width: `${menuPos.width}px`,
+                ...(menuPos.top !== undefined ? { top: `${menuPos.top}px` } : {}),
+                ...(menuPos.bottom !== undefined ? { bottom: `${menuPos.bottom}px` } : {}),
+                maxHeight: `${menuPos.maxHeight}px`,
+                transformOrigin: menuPos.origin,
+              }}
+              onAnimationEnd={onAnimationEnd}
             >
-              <Text>{opt.label}</Text>
-              <Stack direction="row" align="center" gap="6px">
-                {opt.badge ? (
-                  <Text variant="mono" style={{ color: 'var(--text-muted)' }}>
-                    {opt.badge}
-                  </Text>
-                ) : null}
-                {opt.value === value ? <Icon name="check" size={14} /> : null}
-              </Stack>
-            </Box>
-          ))}
-        </Box>
-      ) : null}
+              {options.map((opt, idx) => (
+                <Box
+                  key={opt.value}
+                  role="option"
+                  aria-selected={opt.value === value}
+                  data-focused={focusedIdx === idx ? 'true' : 'false'}
+                  data-testid={testId ? `${testId}-option-${opt.value}` : undefined}
+                  className="ap-select-option"
+                  onMouseEnter={() => setFocusedIdx(idx)}
+                  onClick={() => commitIdx(idx)}
+                >
+                  <Text>{opt.label}</Text>
+                  <Stack direction="row" align="center" gap="6px">
+                    {opt.badge ? (
+                      <Text variant="mono" style={{ color: 'var(--text-muted)' }}>
+                        {opt.badge}
+                      </Text>
+                    ) : null}
+                    {opt.value === value ? <Icon name="check" size={14} /> : null}
+                  </Stack>
+                </Box>
+              ))}
+            </Box>,
+            document.body
+          )
+        : null}
     </Box>
   );
 }
@@ -392,7 +455,7 @@ export function SegmentedControl<T extends string>({
                   style={{
                     width: '8px',
                     height: '8px',
-                    borderRadius: '9999px',
+                    borderRadius: '3px',
                     backgroundColor: opt.dotColor,
                     flex: 'none',
                   }}

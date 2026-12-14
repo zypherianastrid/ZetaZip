@@ -2,7 +2,8 @@ use tauri::State;
 
 use crate::error::ArchiveError;
 use crate::system::{
-    self, LocalDirListing, OsIntegrationStatus, PathMetaInfo, StartupAction, StartupActionState,
+    self, LocalDirListing, OsIntegrationStatus, PathMetaInfo, QuickAccessDirs, StartupAction,
+    StartupActionState,
 };
 
 /// Returns and clears any pending startup CLI action queued at app launch or from a second instance.
@@ -51,12 +52,20 @@ pub async fn inspect_paths_metadata(paths: Vec<String>) -> Result<Vec<PathMetaIn
         .map_err(|e| ArchiveError::Internal(e.to_string()))
 }
 
-/// [OPTIMASI-19] Lists a local OS folder for Dual-Pane File Manager.
+/// Lists a local OS folder for Dual-Pane or Quick Access File Manager.
 #[tauri::command]
 pub async fn list_local_directory(dir_path: Option<String>) -> Result<LocalDirListing, ArchiveError> {
     tokio::task::spawn_blocking(move || system::list_local_directory(dir_path.as_deref()))
         .await
         .map_err(|e| ArchiveError::Internal(e.to_string()))?
+}
+
+/// Returns standard Quick Access OS directories (Desktop, Downloads, Documents).
+#[tauri::command]
+pub async fn get_quick_access_dirs() -> Result<QuickAccessDirs, ArchiveError> {
+    tokio::task::spawn_blocking(system::get_quick_access_dirs)
+        .await
+        .map_err(|e| ArchiveError::Internal(e.to_string()))
 }
 
 /// Reads Windows DWM accent color as a `#RRGGBB` string for automatic theming.

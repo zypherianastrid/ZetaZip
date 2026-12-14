@@ -1,7 +1,7 @@
 {
-  "name": "arcpress",
+  "name": "zetazip",
   "private": true,
-  "version": "1.6.0",
+  "version": "1.7.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,6 +11,8 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@fontsource/geist": "^5.3.1",
+    "@fontsource/geist-mono": "^5.3.1",
     "@fontsource/instrument-sans": "^5.3.1",
     "@fontsource/inter": "^5.1.0",
     "@fontsource/spline-sans-mono": "^5.3.1",

@@ -2,7 +2,7 @@
 export { Box, type BoxProps, type BoxElement } from './primitives/Box';
 export { Stack, type StackProps } from './primitives/Stack';
 export { Text, type TextProps, type TextVariant, type TextTone } from './primitives/Text';
-export { Icon, type IconProps, type IconName } from './primitives/Icon';
+export { Icon, ZetaRibbonMark, type IconProps, type IconName } from './primitives/Icon';
 export { Kbd, type KbdProps } from './primitives/Kbd';
 export {
   Grid,

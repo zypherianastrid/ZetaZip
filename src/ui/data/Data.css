@@ -17,8 +17,12 @@
   }
 
   .ap-breadcrumb-item:hover:not([aria-current='page']) {
-    background-color: var(--bg-elevated);
-    color: var(--text-primary);
+    background-color: var(--zz-state-hover);
+    color: var(--zz-t1);
+  }
+
+  .ap-breadcrumb-item:active:not([aria-current='page']) {
+    background-color: var(--zz-state-active);
   }
 
   .ap-breadcrumb-item[aria-current='page'] {
@@ -33,7 +37,8 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    padding-right: 10px;
+    margin: 0 4px;
+    padding-right: 12px;
     border-radius: var(--radius-sm);
     color: var(--text-primary);
     cursor: pointer;
@@ -42,17 +47,23 @@
       transform var(--duration-fast) var(--ease-out);
   }
 
-  .ap-tree-item:hover {
-    background-color: var(--bg-elevated);
+  .ap-tree-item:hover:not([aria-selected='true']) {
+    background-color: var(--zz-state-hover);
   }
 
   .ap-tree-item:active {
+    background-color: var(--zz-state-active);
     transform: scale(0.99);
   }
 
   .ap-tree-item[aria-selected='true'] {
-    background-color: var(--accent-subtle);
-    color: var(--accent);
+    background-color: var(--zz-selected-bg);
+    color: var(--zz-selected-fg);
+    font-weight: 500;
+  }
+
+  .ap-tree-item[aria-selected='true']:hover {
+    background-color: var(--zz-selected-hover);
   }
 
   .ap-tree-chevron {
@@ -66,8 +77,8 @@
   /* VirtualList */
   .ap-virtuallist-row {
     position: absolute;
-    left: 0;
-    right: 0;
+    left: 4px;
+    right: 20px;
     top: 0;
     display: flex;
     align-items: center;
@@ -77,19 +88,21 @@
     transition: background-color var(--duration-fast) var(--ease-standard);
   }
 
-  .ap-virtuallist-row:hover {
-    background-color: var(--bg-elevated);
+  .ap-virtuallist-row:hover:not([aria-selected='true']) {
+    background-color: var(--zz-state-hover);
   }
 
   .ap-virtuallist-row[aria-selected='true'] {
-    background-color: var(--accent-subtle);
+    background-color: var(--zz-selected-bg);
+    color: var(--zz-selected-fg);
   }
 
   /* DataTable - matches Browse.dc.html .th / .tr */
   .ap-table-card {
-    background-color: var(--bg-surface);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-lg);
+    background-color: var(--zz-pane);
+    border: 0;
+    border-radius: 12px;
+    box-shadow: var(--shadow-sm);
     overflow: hidden;
     display: flex;
     flex-direction: column;
@@ -100,13 +113,13 @@
     display: grid;
     align-items: center;
     height: 36px;
-    padding: 0 16px;
+    padding: 0 34px 0 18px;
     gap: 12px;
-    color: var(--text-secondary);
-    font-size: var(--text-sm);
-    font-weight: var(--font-medium);
-    background-color: var(--bg-sunken);
-    border-bottom: 1px solid var(--border-subtle);
+    color: var(--zz-t3);
+    font-size: 13px;
+    font-weight: 400;
+    background-color: var(--zz-pane);
+    border-bottom: 0;
     flex: none;
     overflow: hidden;
     user-select: none;
@@ -154,24 +167,33 @@
 
   .ap-table-row {
     position: absolute;
-    left: 0;
-    right: 0;
+    left: 6px;
+    right: 22px;
     top: 0;
     display: grid;
     align-items: center;
     height: 40px;
-    padding: 0 16px;
+    padding: 0 12px;
     gap: 12px;
-    border-bottom: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    border-bottom: 0;
     cursor: pointer;
-    transition: background-color var(--duration-fast) var(--ease-standard);
+    transition: background-color 120ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
-  .ap-table-row:hover {
-    background-color: var(--bg-sunken);
+  .ap-table-row:hover:not([aria-selected='true']) {
+    background-color: var(--zz-state-hover);
+  }
+
+  .ap-table-row:active {
+    background-color: var(--zz-state-active);
   }
 
   .ap-table-row[aria-selected='true'] {
-    background-color: var(--bg-elevated);
+    background-color: var(--zz-row-sel-bg);
+  }
+
+  .ap-table-row[aria-selected='true']:hover {
+    background-color: var(--zz-selected-hover);
   }
 }

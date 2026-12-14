@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -8,7 +9,9 @@ use tempfile::TempDir;
 use unrar::error::{Code as UnrarCode, UnrarError};
 use unrar::Archive as RarArchive;
 
-use crate::engine::io_helpers::{collect_source_files, resolve_conflict_path, AtomicOutputFile};
+use crate::engine::io_helpers::{
+    collect_source_files_with_progress, resolve_conflict_path, AtomicOutputFile,
+};
 use crate::engine::perf::{self, DirCache};
 use crate::engine::split_volume::{is_numeric_split_path, split_file_into_volumes, MultiVolumeReader};
 use crate::engine::{
@@ -21,7 +24,7 @@ use crate::engine::{
 use crate::error::ArchiveError;
 use crate::jobs::JobContext;
 use crate::security::{
-    resolve_safe_destination, sanitize_entry_path, BombGuard, SecretString, SecurityLimits,
+    resolve_safe_destination_cached, sanitize_entry_path, BombGuard, SecretString, SecurityLimits,
 };
 
 pub struct RarEngine;
@@ -141,12 +144,18 @@ fn unix_mtime_secs(path: &Path) -> u32 {
         .unwrap_or(0)
 }
 
-fn measure_file_crc_and_size(file: &mut File) -> Result<(u32, u64), ArchiveError> {
+const RAR5_IN_MEM_SINGLE_READ_LIMIT: u64 = 4 * 1024 * 1024;
+
+fn measure_file_crc_and_size(
+    file: &mut File,
+    buf: &mut [u8],
+    ctx: &JobContext,
+) -> Result<(u32, u64), ArchiveError> {
     let mut hasher = Crc32Hasher::new();
     let mut total = 0u64;
-    let mut buf = [0u8; 256 * 1024];
     loop {
-        let n = file.read(&mut buf)?;
+        ctx.check_point()?;
+        let n = file.read(buf)?;
         if n == 0 {
             break;
         }
@@ -154,6 +163,28 @@ fn measure_file_crc_and_size(file: &mut File) -> Result<(u32, u64), ArchiveError
         total += n as u64;
     }
     Ok((hasher.finalize(), total))
+}
+
+fn write_rar5_file_header<W: Write>(
+    writer: &mut W,
+    rel_name: &str,
+    mtime: u32,
+    data_crc: u32,
+    actual_size: u64,
+) -> Result<(), ArchiveError> {
+    let mut spec = Vec::with_capacity(40 + rel_name.len());
+    // file_flags: 0x0002 (unix mtime) | 0x0004 (CRC32 present)
+    push_rar5_vint(&mut spec, 0x0002 | 0x0004);
+    push_rar5_vint(&mut spec, actual_size);
+    push_rar5_vint(&mut spec, 0x20); // FILE_ATTRIBUTE_ARCHIVE
+    spec.extend_from_slice(&mtime.to_le_bytes());
+    spec.extend_from_slice(&data_crc.to_le_bytes());
+    push_rar5_vint(&mut spec, 0); // comp_info: Store (method 0, v0)
+    push_rar5_vint(&mut spec, 0); // host_os: Windows
+    push_rar5_vint(&mut spec, rel_name.len() as u64);
+    spec.extend_from_slice(rel_name.as_bytes());
+    // header_flags 0x0002 = Data area present.
+    write_rar5_block(writer, 2, 0x0002, Some(actual_size), &spec)
 }
 
 fn write_native_rar5_archive(
@@ -167,11 +198,12 @@ fn write_native_rar5_archive(
     }
 
     ctx.check_point()?;
-    let (collected, total_input_bytes) = collect_source_files(
+    let (collected, total_input_bytes) = collect_source_files_with_progress(
         &opts.sources,
         &opts.include_patterns,
         &opts.exclude_patterns,
         opts.ignore_hidden,
+        Some(ctx),
     )?;
 
     let out_path = Path::new(&opts.output_path);
@@ -188,6 +220,7 @@ fn write_native_rar5_archive(
     let mut processed_bytes = 0u64;
     let mut entries_written = 0usize;
     let mut copy_buf = vec![0u8; 256 * 1024];
+    let mut small_buf = Vec::with_capacity(256 * 1024);
 
     for item in &collected {
         ctx.check_point()?;
@@ -216,23 +249,29 @@ fn write_native_rar5_archive(
         }
 
         let mut src_file = perf::open_sequential_read(&item.abs_path)?;
-        let (data_crc, actual_size) = measure_file_crc_and_size(&mut src_file)?;
+        let file_len = src_file.metadata().map(|m| m.len()).unwrap_or(item.size);
+        if file_len <= RAR5_IN_MEM_SINGLE_READ_LIMIT {
+            // Single-pass RAM read avoids double-reading + Defender re-open stalls on small files.
+            small_buf.clear();
+            src_file.read_to_end(&mut small_buf)?;
+            let actual_size = small_buf.len() as u64;
+            let data_crc = crc32fast::hash(&small_buf);
+            write_rar5_file_header(&mut writer, &rel_name, mtime, data_crc, actual_size)?;
+            writer.write_all(&small_buf)?;
+            processed_bytes = processed_bytes.saturating_add(actual_size);
+            ctx.report_progress(
+                processed_bytes.min(progress_total),
+                progress_total,
+                Some(&rel_name),
+            );
+            entries_written += 1;
+            continue;
+        }
+
+        let (data_crc, actual_size) =
+            measure_file_crc_and_size(&mut src_file, &mut copy_buf, ctx)?;
         src_file.seek(SeekFrom::Start(0))?;
-
-        let mut spec = Vec::with_capacity(40 + rel_name.len());
-        // file_flags: 0x0002 (unix mtime) | 0x0004 (CRC32 present)
-        push_rar5_vint(&mut spec, 0x0002 | 0x0004);
-        push_rar5_vint(&mut spec, actual_size);
-        push_rar5_vint(&mut spec, 0x20); // FILE_ATTRIBUTE_ARCHIVE
-        spec.extend_from_slice(&mtime.to_le_bytes());
-        spec.extend_from_slice(&data_crc.to_le_bytes());
-        push_rar5_vint(&mut spec, 0); // comp_info: Store (method 0, v0)
-        push_rar5_vint(&mut spec, 0); // host_os: Windows
-        push_rar5_vint(&mut spec, rel_name.len() as u64);
-        spec.extend_from_slice(rel_name.as_bytes());
-
-        // header_flags 0x0002 = Data area present.
-        write_rar5_block(&mut writer, 2, 0x0002, Some(actual_size), &spec)?;
+        write_rar5_file_header(&mut writer, &rel_name, mtime, data_crc, actual_size)?;
 
         let mut remaining = actual_size;
         while remaining > 0 {
@@ -248,7 +287,11 @@ fn write_native_rar5_archive(
             writer.write_all(&copy_buf[..n])?;
             remaining -= n as u64;
             processed_bytes += n as u64;
-            ctx.report_progress(processed_bytes.min(progress_total), progress_total, Some(&rel_name));
+            ctx.report_progress(
+                processed_bytes.min(progress_total),
+                progress_total,
+                Some(&rel_name),
+            );
         }
         entries_written += 1;
     }
@@ -452,6 +495,11 @@ impl ArchiveFormat for RarEngine {
         let dest_root = dest_root_owned.as_path();
         let mut dir_cache = DirCache::default();
         let _ = dir_cache.ensure_dir(dest_root);
+        let dest_is_fresh_empty = fs::read_dir(dest_root)
+            .map(|mut d| d.next().is_none())
+            .unwrap_or(false);
+        let mut verified_dirs: HashSet<PathBuf> = HashSet::new();
+        let mut seen_targets: HashSet<PathBuf> = HashSet::new();
 
         let mut cursor = open_rar_processing(source.path(), pw.as_ref())?;
         let mut processed = 0u64;
@@ -487,7 +535,8 @@ impl ArchiveFormat for RarEngine {
                 clean_rel.clone()
             };
 
-            let safe_target = resolve_safe_destination(dest_root, &adjusted_rel)?;
+            let safe_target =
+                resolve_safe_destination_cached(dest_root, &adjusted_rel, &mut verified_dirs)?;
             if is_dir {
                 dir_cache.ensure_dir(&safe_target)?;
                 extracted += 1;
@@ -497,9 +546,15 @@ impl ArchiveFormat for RarEngine {
 
             dir_cache.ensure_parent(&safe_target)?;
 
-            let Some(final_target) = resolve_conflict_path(&safe_target, opts.conflict_policy)? else {
-                cursor = header_guard.skip().map_err(map_rar_error)?;
-                continue;
+            let final_target = if dest_is_fresh_empty && seen_targets.insert(safe_target.clone()) {
+                safe_target
+            } else {
+                let Some(resolved) = resolve_conflict_path(&safe_target, opts.conflict_policy)?
+                else {
+                    cursor = header_guard.skip().map_err(map_rar_error)?;
+                    continue;
+                };
+                resolved
             };
 
             if unpacked_size > opts.limits.max_total_uncompressed_bytes {

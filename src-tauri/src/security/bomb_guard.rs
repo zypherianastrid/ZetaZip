@@ -19,8 +19,8 @@ pub struct SecurityLimits {
 impl Default for SecurityLimits {
     fn default() -> Self {
         Self {
-            max_entries: 100_000,
-            max_total_uncompressed_bytes: 16 * 1024 * 1024 * 1024, // 16 GiB
+            max_entries: 500_000,
+            max_total_uncompressed_bytes: 64 * 1024 * 1024 * 1024, // 64 GiB
             max_compression_ratio: 100.0,
         }
     }

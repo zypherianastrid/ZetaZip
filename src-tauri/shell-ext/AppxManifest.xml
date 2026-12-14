@@ -9,14 +9,14 @@
   IgnorableNamespaces="uap rescap desktop4 desktop5 com">
 
   <Identity
-    Name="ArcPress.ShellExtension"
-    Publisher="CN=ArcPress"
-    Version="1.3.0.0" />
+    Name="ZetaZip.ShellExtension"
+    Publisher="CN=ZetaZip"
+    Version="1.6.0.0" />
 
   <Properties>
-    <DisplayName>ArcPress Shell Extension</DisplayName>
-    <PublisherDisplayName>ArcPress</PublisherDisplayName>
-    <Logo>arcpress.ico</Logo>
+    <DisplayName>ZetaZip Shell Extension</DisplayName>
+    <PublisherDisplayName>ZetaZip</PublisherDisplayName>
+    <Logo>zetazip.ico</Logo>
     <uap:SupportedUsers>multiple</uap:SupportedUsers>
   </Properties>
 
@@ -30,32 +30,32 @@
 
   <Applications>
     <Application
-      Id="ArcPress"
-      Executable="arcpress.exe"
+      Id="ZetaZip"
+      Executable="zetazip.exe"
       EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
-        DisplayName="ArcPress"
-        Description="ArcPress Fast File Archiver &amp; Compressor"
+        DisplayName="ZetaZip"
+        Description="ZetaZip Fast File Archiver &amp; Compressor"
         BackgroundColor="transparent"
-        Square150x150Logo="arcpress.ico"
-        Square44x44Logo="arcpress.ico" />
+        Square150x150Logo="zetazip.ico"
+        Square44x44Logo="zetazip.ico" />
       <Extensions>
         <desktop4:Extension Category="windows.fileExplorerContextMenus">
           <desktop4:FileExplorerContextMenus>
             <desktop5:ItemType Type="*">
-              <desktop5:Verb Id="ArcPressCommand" Clsid="7A9A14D9-7E31-4B52-9C01-A2C8E4B70101" />
+              <desktop5:Verb Id="ZetaZipCommand" Clsid="8B4F2C10-9D42-4E61-A315-B4D9F2E80101" />
             </desktop5:ItemType>
             <desktop5:ItemType Type="Directory">
-              <desktop5:Verb Id="ArcPressCommandDir" Clsid="7A9A14D9-7E31-4B52-9C01-A2C8E4B70101" />
+              <desktop5:Verb Id="ZetaZipCommandDir" Clsid="8B4F2C10-9D42-4E61-A315-B4D9F2E80101" />
             </desktop5:ItemType>
           </desktop4:FileExplorerContextMenus>
         </desktop4:Extension>
         <com:Extension Category="windows.comServer">
           <com:ComServer>
-            <com:SurrogateServer DisplayName="ArcPress IExplorerCommand">
+            <com:SurrogateServer DisplayName="ZetaZip IExplorerCommand">
               <com:Class
-                Id="7A9A14D9-7E31-4B52-9C01-A2C8E4B70101"
-                Path="arcpress_shell.dll"
+                Id="8B4F2C10-9D42-4E61-A315-B4D9F2E80101"
+                Path="zetazip_shell.dll"
                 ThreadingModel="Apartment" />
             </com:SurrogateServer>
           </com:ComServer>

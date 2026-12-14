@@ -103,46 +103,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "arcpress"
-version = "1.6.0"
-dependencies = [
- "aes-gcm",
- "argon2",
- "blake3",
- "bzip2 0.5.2",
- "crc32fast",
- "crossbeam-channel",
- "flate2",
- "globset",
- "lz4_flex 0.11.7",
- "parking_lot",
- "rand 0.8.8",
- "rayon",
- "serde",
- "serde_json",
- "sevenz-rust2",
- "sha2 0.10.9",
- "tar",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-notification",
- "tauri-plugin-single-instance",
- "tauri-plugin-window-state",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "ts-rs",
- "unrar",
- "uuid",
- "walkdir",
- "xz2",
- "zeroize",
- "zip",
- "zstd 0.13.6",
-]
-
-[[package]]
 name = "argon2"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5643,6 +5603,46 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "zetazip"
+version = "1.7.0"
+dependencies = [
+ "aes-gcm",
+ "argon2",
+ "blake3",
+ "bzip2 0.5.2",
+ "crc32fast",
+ "crossbeam-channel",
+ "flate2",
+ "globset",
+ "lz4_flex 0.11.7",
+ "parking_lot",
+ "rand 0.8.8",
+ "rayon",
+ "serde",
+ "serde_json",
+ "sevenz-rust2",
+ "sha2 0.10.9",
+ "tar",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-notification",
+ "tauri-plugin-single-instance",
+ "tauri-plugin-window-state",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "ts-rs",
+ "unrar",
+ "uuid",
+ "walkdir",
+ "xz2",
+ "zeroize",
+ "zip",
+ "zstd 0.13.6",
 ]
 
 [[package]]

@@ -1,11 +1,11 @@
 [package]
-name = "arcpress_shell"
-version = "1.6.0"
+name = "zetazip_shell"
+version = "1.7.0"
 edition = "2021"
-description = "ArcPress Windows 11 IExplorerCommand COM Shell Extension"
+description = "ZetaZip Windows 11 IExplorerCommand COM Shell Extension"
 
 [lib]
-name = "arcpress_shell"
+name = "zetazip_shell"
 crate-type = ["cdylib"]
 
 [target.'cfg(windows)'.dependencies]

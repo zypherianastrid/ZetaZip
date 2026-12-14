@@ -16,9 +16,9 @@
   .ap-checkbox-box {
     width: 16px;
     height: 16px;
-    border-radius: var(--radius-xs);
-    background-color: var(--bg-dim);
-    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+    background-color: var(--zz-search-bg);
+    border: 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -57,29 +57,29 @@
   .ap-radio-circle {
     width: 18px;
     height: 18px;
-    border-radius: var(--radius-pill);
-    background-color: var(--bg-sunken);
-    border: 1.5px solid var(--border-control);
+    border-radius: 6px;
+    background-color: var(--zz-search-bg);
+    border: 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     flex: none;
-    transition: border-color var(--duration-fast) var(--ease-standard),
+    transition: background-color var(--duration-fast) var(--ease-standard),
       transform var(--duration-fast) var(--ease-out);
   }
 
   .ap-toggle-row:hover:not([aria-disabled='true']) .ap-radio-circle {
-    border-color: var(--accent);
+    background-color: var(--zz-raised);
   }
 
   .ap-radio-circle[data-checked='true'] {
-    border-color: var(--accent);
+    background-color: var(--accent-subtle);
   }
 
   .ap-radio-dot {
     width: 8px;
     height: 8px;
-    border-radius: var(--radius-pill);
+    border-radius: 3px;
     background-color: var(--accent);
     transform: scale(0);
     opacity: 0;
@@ -110,19 +110,17 @@
   .ap-switch-track {
     width: 40px;
     height: 20px;
-    border-radius: var(--radius-pill);
-    background-color: var(--bg-hover);
-    border: 1px solid var(--border-subtle);
+    border-radius: 7px;
+    background-color: var(--zz-search-bg);
+    border: 0;
     position: relative;
     flex: none;
     transition: background-color var(--duration-fast) var(--ease-standard),
-      border-color var(--duration-fast) var(--ease-standard),
       transform var(--duration-fast) var(--ease-out);
   }
 
   .ap-switch-track[data-checked='true'] {
     background-color: var(--accent);
-    border-color: var(--accent);
   }
 
   .ap-switch-row:active:not([aria-disabled='true']) .ap-switch-track {
@@ -133,9 +131,9 @@
     position: absolute;
     left: 2px;
     top: 2px;
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
+    width: 16px;
+    height: 16px;
+    border-radius: 5px;
     background-color: var(--text-muted);
     transform: translateX(0);
     transition: transform var(--duration-base) var(--ease-spring),
@@ -145,8 +143,8 @@
   .ap-switch-track[data-checked='true'] .ap-switch-thumb {
     width: 16px;
     height: 16px;
-    top: 1px;
-    left: 1px;
+    top: 2px;
+    left: 2px;
     background-color: var(--accent-contrast);
     transform: translateX(20px);
   }

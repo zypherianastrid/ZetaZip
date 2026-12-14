@@ -1,28 +1,26 @@
 @layer components {
   .ap-dropzone {
-    border: 1px dashed var(--border-dashed);
-    border-radius: var(--radius-sm);
+    border: 0;
+    border-radius: 12px;
     min-height: 76px;
     padding: 20px 24px;
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 12px;
-    color: var(--text-secondary);
-    background-color: var(--bg-dropzone);
+    color: var(--zz-t2);
+    background-color: var(--zz-search-bg);
     cursor: pointer;
-    transition: border-color var(--duration-fast) var(--ease-standard),
-      background-color var(--duration-fast) var(--ease-standard),
-      color var(--duration-fast) var(--ease-standard);
+    transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+      color 150ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .ap-dropzone:hover {
-    border-color: var(--text-muted);
+    background-color: var(--zz-raised);
     color: var(--text-primary);
   }
 
   .ap-dropzone[data-drag-over='true'] {
-    border-color: var(--accent);
     background-color: var(--accent-subtle);
     color: var(--text-primary);
   }

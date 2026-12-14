@@ -51,6 +51,7 @@ pub fn run() {
             commands::archive::delete_archive_entries,
             commands::archive::get_archive_comment,
             commands::archive::set_archive_comment,
+            commands::archive::encrypt_archive_with_password,
             commands::tools::compute_checksum,
             commands::tools::save_sha256_checksum_file,
             commands::tools::verify_checksum_manifest_cmd,
@@ -77,6 +78,7 @@ pub fn run() {
             commands::system::reveal_in_explorer,
             commands::system::inspect_paths_metadata,
             commands::system::list_local_directory,
+            commands::system::get_quick_access_dirs,
             commands::system::get_windows_accent_color,
             commands::system::show_main_window,
             e2e::is_e2e_harness_active,
@@ -85,6 +87,6 @@ pub fn run() {
 
     // [OPTIMASI-01] Log fatal runtime startup error cleanly instead of uninformative expect panic
     if let Err(err) = builder.run(tauri::generate_context!()) {
-        eprintln!("ArcPress failed to start: {err}");
+        eprintln!("ZetaZip failed to start: {err}");
     }
 }

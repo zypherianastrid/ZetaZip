@@ -84,7 +84,7 @@ export function HistoryView({ onOpenInBrowse }: HistoryViewProps) {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'arcpress-history.csv';
+      a.download = 'zetazip-history.csv';
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -97,7 +97,7 @@ export function HistoryView({ onOpenInBrowse }: HistoryViewProps) {
       return;
     }
 
-    const picked = await pickSaveFileDialog('arcpress-history.csv', [
+    const picked = await pickSaveFileDialog('zetazip-history.csv', [
       { name: 'CSV Report', extensions: ['csv'] },
     ]);
     if (!picked) return;
@@ -118,8 +118,19 @@ export function HistoryView({ onOpenInBrowse }: HistoryViewProps) {
   };
 
   return (
-    <Stack gap="16px" flex={1} style={{ minHeight: 0 }} data-testid="history-view">
-      <Stack direction="row" align="center" justify="space-between" gap="12px" wrap="wrap">
+    <Stack gap="0" flex={1} style={{ minHeight: 0 }} data-testid="history-view">
+      <Stack
+        direction="row"
+        align="center"
+        justify="space-between"
+        gap="12px"
+        wrap="wrap"
+        style={{
+          padding: '18px 24px 14px',
+          borderBottom: '0.5px solid var(--zz-hair)',
+          flex: 'none',
+        }}
+      >
         <Stack gap="4px">
           <Text as="h1" variant="h1">
             {t.history.title}
@@ -156,7 +167,17 @@ export function HistoryView({ onOpenInBrowse }: HistoryViewProps) {
         ) : null}
       </Stack>
 
-      <Stack direction="row" align="center" gap="12px" wrap="wrap">
+      <Stack
+        direction="row"
+        align="center"
+        gap="12px"
+        wrap="wrap"
+        style={{
+          padding: '12px 24px',
+          borderBottom: '0.5px solid var(--zz-hair)',
+          flex: 'none',
+        }}
+      >
         <Box style={{ width: '300px' }}>
           <SearchField
             value={search}

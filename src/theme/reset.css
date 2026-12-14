@@ -55,8 +55,20 @@
 
   /* Accessible focus ring for custom interactive components */
   [tabindex]:focus-visible {
-    outline: var(--focus-ring-width) solid var(--focus-ring-color);
-    outline-offset: var(--focus-ring-offset);
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .zz-wc[tabindex]:focus-visible,
+  .zz-tab[tabindex]:focus-visible,
+  .zz-nav[tabindex]:focus-visible,
+  .ap-table-row[tabindex]:focus-visible,
+  .ap-advanced-toggle[tabindex]:focus-visible,
+  .ap-btn[tabindex]:focus-visible,
+  .ap-icon-btn[tabindex]:focus-visible,
+  .ap-chip[tabindex]:focus-visible,
+  .ap-scrollarea-viewport[tabindex]:focus-visible {
+    outline-offset: -2px;
   }
 }
 

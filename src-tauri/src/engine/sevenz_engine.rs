@@ -1,31 +1,36 @@
+use std::collections::{BTreeSet, HashSet};
 use std::fs::{self, File};
-use std::io::{BufReader, Read, Write};
-use std::path::Path;
+use std::io::{self, BufReader, Read};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::Arc;
 
 use sevenz_rust2::encoder_options::{AesEncoderOptions, Lzma2Options};
 use sevenz_rust2::{
-    ArchiveEntry as SevenZArchiveEntry, ArchiveReader as SevenZReader,
-    ArchiveWriter as SevenZWriter, EncoderConfiguration as SevenZMethodConfiguration,
-    EncoderMethod as SevenZMethod, EntryDecision, Error as SevenZError, Password,
+    prepare_block, ArchiveEntry as SevenZArchiveEntry, ArchiveReader as SevenZReader,
+    ArchiveWriter as SevenZWriter, BlockDecoder, EncoderConfiguration as SevenZMethodConfiguration,
+    EncoderMethod as SevenZMethod, EntryDecision, Error as SevenZError, Password, PreparedBlock,
+    SourceReader,
 };
 
 use crate::engine::io_helpers::{
-    collect_source_files, resolve_conflict_path, stream_copy_guarded, AtomicOutputFile,
-    FastExtractFile,
+    collect_source_files_with_progress, resolve_conflict_path, stream_copy_guarded_with_buf,
+    stream_copy_no_crc_atomic, AtomicOutputFile, CopyProgress, FastExtractFile,
 };
 use crate::engine::perf::{self, DirCache};
 use crate::engine::split_volume::{is_split_volume_path, split_file_into_volumes, MultiVolumeReader};
 use crate::engine::{
-    apply_mtime, apply_zone_identifier, build_entry_preview, is_image_extension,
-    matches_selected, path_to_forward_slash, read_archive_zone_id, remove_sources_if_requested,
+    apply_zone_identifier, build_entry_preview, is_image_extension, matches_selected,
+    path_to_forward_slash, read_archive_zone_id, remove_sources_if_requested,
     resolve_smart_extract_root, ArchiveEntryInfo, ArchiveFormat, ArchiveFormatKind,
-    CreateArchiveOptions, CreateResult, EntryPreview, ExtractArchiveOptions, ExtractResult,
-    PreviewKind, TestResult, PREVIEW_IMAGE_LIMIT, PREVIEW_TEXT_LIMIT,
+    CompressionMethod, CreateArchiveOptions, CreateResult, EntryPreview, ExtractArchiveOptions,
+    ExtractResult, PreviewKind, TestResult, PREVIEW_IMAGE_LIMIT, PREVIEW_TEXT_LIMIT,
 };
 use crate::error::ArchiveError;
 use crate::jobs::JobContext;
 use crate::security::{
-    resolve_safe_destination, sanitize_entry_path, BombGuard, SecretString, SecurityLimits,
+    resolve_safe_destination_cached, sanitize_entry_path, AtomicBombGuard, BombGuard, SecretString,
+    SecurityLimits,
 };
 
 pub struct SevenzEngine;
@@ -57,15 +62,80 @@ fn map_sevenz_err(err: SevenZError) -> ArchiveError {
     }
 }
 
-fn build_lzma2_options(level: u32, dictionary_size_mb: u32) -> Lzma2Options {
-    let mut opts = Lzma2Options::from_level(level.clamp(0, 9));
-    if dictionary_size_mb > 0 {
-        let bytes = dictionary_size_mb
-            .saturating_mul(1024 * 1024)
-            .clamp(64 * 1024, 128 * 1024 * 1024);
-        opts.set_dictionary_size(bytes);
+fn build_lzma2_options(
+    level: u32,
+    dictionary_size_mb: u32,
+    block_bytes: u64,
+    mt_threads: u32,
+) -> Lzma2Options {
+    let clamped_level = level.clamp(0, 9);
+    // Levels 4..=5 ("Balanced") use preset 3's Fast hc4 match-finder + 1..4 MiB dict
+    // so multi-threaded chunking actually activates across all cores on 4-32 MiB streams
+    // instead of stalling on a single-threaded 16 MiB Normal bt4 pass.
+    // Levels 6..=9 ("Max") retain full Normal bt4 presets.
+    let effective_preset = if clamped_level <= 5 && dictionary_size_mb == 0 {
+        clamped_level.min(3)
+    } else {
+        clamped_level
+    };
+    let max_auto_dict: u32 = match clamped_level {
+        0..=2 => 1024 * 1024,
+        3..=5 => 4 * 1024 * 1024,
+        6 => 8 * 1024 * 1024,
+        _ => 32 * 1024 * 1024,
+    };
+    let eff_dict: Option<u32> = if dictionary_size_mb > 0 {
+        Some(
+            dictionary_size_mb
+                .saturating_mul(1024 * 1024)
+                .clamp(64 * 1024, 128 * 1024 * 1024),
+        )
+    } else if block_bytes > 0 && block_bytes < max_auto_dict as u64 {
+        let pow2 = (block_bytes as u32).max(16 * 1024).next_power_of_two();
+        Some(pow2.clamp(16 * 1024, max_auto_dict))
+    } else {
+        Some(max_auto_dict)
+    };
+
+    let mut opts = if mt_threads > 1 && block_bytes >= 2 * 1024 * 1024 {
+        let chunk = if effective_preset <= 3 {
+            (block_bytes / (mt_threads as u64)).clamp(1024 * 1024, 2 * 1024 * 1024)
+        } else {
+            let dict_floor = eff_dict.unwrap_or(max_auto_dict) as u64;
+            (block_bytes / (mt_threads as u64))
+                .max(dict_floor)
+                .max(1024 * 1024)
+        };
+        Lzma2Options::from_level_mt(effective_preset, mt_threads, chunk)
+    } else {
+        Lzma2Options::from_level(effective_preset)
+    };
+    if let Some(d) = eff_dict {
+        opts.set_dictionary_size(d);
     }
     opts
+}
+
+fn build_content_methods(
+    method: CompressionMethod,
+    level: u32,
+    dictionary_size_mb: u32,
+    block_bytes: u64,
+    mt_threads: u32,
+    password: Option<&SecretString>,
+) -> Vec<SevenZMethodConfiguration> {
+    let mut methods: Vec<SevenZMethodConfiguration> = Vec::new();
+    if let Some(pw) = password {
+        if !pw.is_empty() {
+            methods.push(AesEncoderOptions::new(Password::from(pw.expose())).into());
+        }
+    }
+    if level == 0 || matches!(method, CompressionMethod::Store) {
+        methods.push(SevenZMethodConfiguration::new(SevenZMethod::COPY));
+    } else {
+        methods.push(build_lzma2_options(level, dictionary_size_mb, block_bytes, mt_threads).into());
+    }
+    methods
 }
 
 fn configure_writer(
@@ -75,15 +145,103 @@ fn configure_writer(
     password: Option<&SecretString>,
     encrypt_filenames: bool,
 ) {
-    let mut methods: Vec<SevenZMethodConfiguration> = Vec::new();
-    if let Some(pw) = password {
-        if !pw.is_empty() {
-            methods.push(AesEncoderOptions::new(Password::from(pw.expose())).into());
-            writer.set_encrypt_header(encrypt_filenames);
+    if password.is_some_and(|p| !p.is_empty()) {
+        writer.set_encrypt_header(encrypt_filenames);
+    }
+    writer.set_content_methods(build_content_methods(
+        CompressionMethod::Lzma,
+        level,
+        dictionary_size_mb,
+        0,
+        1,
+        password,
+    ));
+}
+
+/// Lazy sequential reader opening one file at a time only when read and closing on EOF,
+/// reporting real-time byte progress and checking pause/cancellation during large files.
+enum InnerLazyFile {
+    Unbuffered(File),
+    Buffered(BufReader<File>),
+}
+
+impl Read for InnerLazyFile {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        match self {
+            Self::Unbuffered(f) => f.read(buf),
+            Self::Buffered(b) => b.read(buf),
         }
     }
-    methods.push(build_lzma2_options(level, dictionary_size_mb).into());
-    writer.set_content_methods(methods);
+}
+
+struct LazyProgressFileReader<'a> {
+    path: PathBuf,
+    entry_name: String,
+    file_size: u64,
+    inner: Option<InnerLazyFile>,
+    finished: bool,
+    ctx: &'a JobContext,
+    processed_atomic: &'a AtomicU64,
+    total_bytes: u64,
+}
+
+impl<'a> LazyProgressFileReader<'a> {
+    fn new(
+        path: PathBuf,
+        entry_name: String,
+        file_size: u64,
+        ctx: &'a JobContext,
+        processed_atomic: &'a AtomicU64,
+        total_bytes: u64,
+    ) -> Self {
+        Self {
+            path,
+            entry_name,
+            file_size,
+            inner: None,
+            finished: false,
+            ctx,
+            processed_atomic,
+            total_bytes: total_bytes.max(1),
+        }
+    }
+}
+
+impl Read for LazyProgressFileReader<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.finished {
+            return Ok(0);
+        }
+        self.ctx
+            .check_point()
+            .map_err(|e| io::Error::new(io::ErrorKind::Interrupted, e.to_string()))?;
+
+        if self.inner.is_none() {
+            let f = perf::open_sequential_read(&self.path)?;
+            self.inner = Some(if self.file_size > 16 * 1024 {
+                InnerLazyFile::Buffered(BufReader::with_capacity(
+                    (self.file_size as usize).clamp(16 * 1024, 128 * 1024),
+                    f,
+                ))
+            } else {
+                InnerLazyFile::Unbuffered(f)
+            });
+        }
+
+        let n = self.inner.as_mut().expect("opened").read(buf)?;
+        if n == 0 {
+            self.finished = true;
+            self.inner = None;
+        } else {
+            let done = self
+                .processed_atomic
+                .fetch_add(n as u64, Ordering::Relaxed)
+                .saturating_add(n as u64);
+            self.ctx
+                .report_progress(done, self.total_bytes, Some(&self.entry_name));
+        }
+        Ok(n)
+    }
 }
 
 impl ArchiveFormat for SevenzEngine {
@@ -168,16 +326,17 @@ impl ArchiveFormat for SevenzEngine {
         opts: &CreateArchiveOptions,
         ctx: &JobContext,
     ) -> Result<CreateResult, ArchiveError> {
-        let (items, total_bytes) = collect_source_files(
+        let (items, total_bytes) = collect_source_files_with_progress(
             &opts.sources,
             &opts.include_patterns,
             &opts.exclude_patterns,
             opts.ignore_hidden,
+            Some(ctx),
         )?;
 
         let out_path = Path::new(&opts.output_path);
         let (atomic, file) = AtomicOutputFile::create(out_path)?;
-        let mut writer = SevenZWriter::new(std::io::BufWriter::with_capacity(1024 * 1024, file))
+        let mut writer = SevenZWriter::new(std::io::BufWriter::with_capacity(2 * 1024 * 1024, file))
             .map_err(|e| ArchiveError::Internal(e.to_string()))?;
 
         let pw_secret = opts
@@ -185,6 +344,7 @@ impl ArchiveFormat for SevenzEngine {
             .as_ref()
             .filter(|s| !s.is_empty())
             .map(|s| SecretString::new(s.clone()));
+        let workers = perf::resolve_worker_threads(opts.threads);
         configure_writer(
             &mut writer,
             opts.level,
@@ -193,32 +353,303 @@ impl ArchiveFormat for SevenzEngine {
             opts.encrypt_filenames,
         );
 
-        let mut processed = 0u64;
         let mut entries_written = 0usize;
+        let processed_atomic = AtomicU64::new(0);
 
-        for item in &items {
-            ctx.check_point()?;
-            let entry_name = path_to_forward_slash(&item.rel_path);
-            let mut sz_entry = SevenZArchiveEntry::from_path(&item.abs_path, entry_name.clone());
+        // 1. Write directory entries & zero-byte empty files first (no compressor buffers needed)
+        let mut non_empty_indices = Vec::with_capacity(items.len());
+        for (idx, item) in items.iter().enumerate() {
+            if (idx & 0xFF) == 0 {
+                ctx.check_point()?;
+            }
             if item.is_dir {
+                let entry_name = path_to_forward_slash(&item.rel_path);
+                let mut sz_entry = SevenZArchiveEntry::from_path(&item.abs_path, entry_name);
                 sz_entry.is_directory = true;
                 sz_entry.has_stream = false;
                 writer
                     .push_archive_entry::<File>(sz_entry, None)
                     .map_err(|e| ArchiveError::Internal(e.to_string()))?;
-            } else {
-                let f = BufReader::with_capacity(
-                    1024 * 1024,
-                    perf::open_sequential_read(&item.abs_path)?,
-                );
+                entries_written += 1;
+            } else if item.size == 0 {
+                let entry_name = path_to_forward_slash(&item.rel_path);
+                let mut sz_entry = SevenZArchiveEntry::from_path(&item.abs_path, entry_name);
+                sz_entry.has_stream = false;
+                sz_entry.size = 0;
                 writer
-                    .push_archive_entry(sz_entry, Some(f))
+                    .push_archive_entry::<File>(sz_entry, None)
                     .map_err(|e| ArchiveError::Internal(e.to_string()))?;
-                processed = processed.saturating_add(item.size);
-                ctx.report_progress(processed, total_bytes, Some(&entry_name));
+                entries_written += 1;
+            } else {
+                non_empty_indices.push(idx);
             }
+        }
+
+        // 2. Partition non-empty files:
+        //    - Precompressed assets >= 4 KiB store directly (COPY) without burning LZMA2 CPU
+        //    - Files > 4 MiB stream directly on main writer via MT LZMA2 (zero huge Vec<u8> allocation)
+        //    - Files <= 4 MiB pack into bounded parallel blocks (up to 4 MiB / 512 files when solid)
+        const STREAM_DIRECT_THRESHOLD: u64 = 4 * 1024 * 1024;
+        const SOLID_BLOCK_MAX_BYTES: u64 = 4 * 1024 * 1024;
+        const SOLID_BLOCK_MAX_FILES: usize = 512;
+
+        let mut store_indices = Vec::new();
+        let mut huge_indices = Vec::new();
+        let mut small_medium_indices = Vec::new();
+        for idx in non_empty_indices {
+            let item = &items[idx];
+            if opts.level == 0
+                || matches!(opts.method, CompressionMethod::Store)
+                || (item.size >= 4096 && perf::is_precompressed_extension(&item.abs_path))
+            {
+                store_indices.push(idx);
+            } else if item.size > STREAM_DIRECT_THRESHOLD {
+                huge_indices.push(idx);
+            } else {
+                small_medium_indices.push(idx);
+            }
+        }
+
+        let mut blocks: Vec<(Vec<usize>, u64)> = Vec::new();
+        if opts.solid_archive {
+            let mut large_blocks = Vec::new();
+            let mut small_pool = Vec::new();
+            for idx in small_medium_indices {
+                if items[idx].size > SOLID_BLOCK_MAX_BYTES {
+                    large_blocks.push((vec![idx], items[idx].size));
+                } else {
+                    small_pool.push(idx);
+                }
+            }
+            large_blocks.sort_unstable_by_key(|a| std::cmp::Reverse(a.1));
+            blocks.extend(large_blocks);
+
+            let mut cur_batch = Vec::with_capacity(SOLID_BLOCK_MAX_FILES);
+            let mut cur_bytes = 0u64;
+            for idx in small_pool {
+                let sz = items[idx].size;
+                if !cur_batch.is_empty()
+                    && (cur_batch.len() >= SOLID_BLOCK_MAX_FILES
+                        || cur_bytes.saturating_add(sz) > SOLID_BLOCK_MAX_BYTES)
+                {
+                    blocks.push((
+                        std::mem::take(&mut cur_batch),
+                        std::mem::replace(&mut cur_bytes, 0),
+                    ));
+                }
+                cur_batch.push(idx);
+                cur_bytes = cur_bytes.saturating_add(sz);
+            }
+            if !cur_batch.is_empty() {
+                blocks.push((cur_batch, cur_bytes));
+            }
+        } else {
+            small_medium_indices.sort_unstable_by(|&a, &b| items[b].size.cmp(&items[a].size));
+            blocks.reserve(small_medium_indices.len());
+            for idx in small_medium_indices {
+                blocks.push((vec![idx], items[idx].size));
+            }
+        }
+
+        if !blocks.is_empty() {
+            if workers > 1 && blocks.len() >= 2 {
+                let next_block = AtomicUsize::new(0);
+                let abort_flag = AtomicBool::new(false);
+                let (res_tx, res_rx) =
+                    crossbeam_channel::bounded::<Result<PreparedBlock, ArchiveError>>(workers * 2);
+
+                let merge_res: Result<(), ArchiveError> = std::thread::scope(|scope| {
+                    for _ in 0..workers {
+                        let tx = res_tx.clone();
+                        let items_ref = &items;
+                        let blocks_ref = &blocks;
+                        let next_ref = &next_block;
+                        let abort_ref = &abort_flag;
+                        let proc_ref = &processed_atomic;
+                        let pw_ref = pw_secret.as_ref();
+                        scope.spawn(move || {
+                            perf::set_background_worker_priority();
+                            loop {
+                                if abort_ref.load(Ordering::Acquire) || ctx.is_cancelled() {
+                                    break;
+                                }
+                                let pos = next_ref.fetch_add(1, Ordering::AcqRel);
+                                let Some((batch, batch_bytes)) = blocks_ref.get(pos) else {
+                                    break;
+                                };
+
+                                let work_res = (|| -> Result<PreparedBlock, ArchiveError> {
+                                    ctx.check_point()?;
+                                    let mut sz_entries = Vec::with_capacity(batch.len());
+                                    let mut readers = Vec::with_capacity(batch.len());
+                                    for &item_idx in batch {
+                                        let item = &items_ref[item_idx];
+                                        let entry_name = path_to_forward_slash(&item.rel_path);
+                                        let sz_entry = SevenZArchiveEntry::from_path(
+                                            &item.abs_path,
+                                            entry_name.clone(),
+                                        );
+                                        let reader = LazyProgressFileReader::new(
+                                            item.abs_path.clone(),
+                                            entry_name,
+                                            item.size,
+                                            ctx,
+                                            proc_ref,
+                                            total_bytes,
+                                        );
+                                        sz_entries.push(sz_entry);
+                                        readers.push(SourceReader::new(reader));
+                                    }
+
+                                    let methods = Arc::new(build_content_methods(
+                                        opts.method,
+                                        opts.level,
+                                        opts.dictionary_size_mb,
+                                        *batch_bytes,
+                                        1,
+                                        pw_ref,
+                                    ));
+                                    prepare_block(methods, sz_entries, readers)
+                                        .map_err(|e| ArchiveError::Internal(e.to_string()))
+                                })();
+
+                                if work_res.is_err() {
+                                    abort_ref.store(true, Ordering::Release);
+                                }
+                                if tx.send(work_res).is_err() {
+                                    break;
+                                }
+                            }
+                        });
+                    }
+                    drop(res_tx);
+
+                    while let Ok(res) = res_rx.recv() {
+                        ctx.check_point()?;
+                        let block = match res {
+                            Ok(b) => b,
+                            Err(e) => {
+                                abort_flag.store(true, Ordering::Release);
+                                return Err(e);
+                            }
+                        };
+                        let count = block.len();
+                        writer
+                            .push_prepared_block(block)
+                            .map_err(|e| ArchiveError::Internal(e.to_string()))?;
+                        entries_written += count;
+                    }
+                    Ok(())
+                });
+                merge_res?;
+            } else {
+                for (batch, batch_bytes) in &blocks {
+                    ctx.check_point()?;
+                    let mut sz_entries = Vec::with_capacity(batch.len());
+                    let mut readers = Vec::with_capacity(batch.len());
+                    for &item_idx in batch {
+                        let item = &items[item_idx];
+                        let entry_name = path_to_forward_slash(&item.rel_path);
+                        let sz_entry =
+                            SevenZArchiveEntry::from_path(&item.abs_path, entry_name.clone());
+                        let reader = LazyProgressFileReader::new(
+                            item.abs_path.clone(),
+                            entry_name,
+                            item.size,
+                            ctx,
+                            &processed_atomic,
+                            total_bytes,
+                        );
+                        sz_entries.push(sz_entry);
+                        readers.push(SourceReader::new(reader));
+                    }
+                    writer.set_content_methods(build_content_methods(
+                        opts.method,
+                        opts.level,
+                        opts.dictionary_size_mb,
+                        *batch_bytes,
+                        workers as u32,
+                        pw_secret.as_ref(),
+                    ));
+                    writer
+                        .push_archive_entries(sz_entries, readers)
+                        .map_err(|e| ArchiveError::Internal(e.to_string()))?;
+                    entries_written += batch.len();
+                }
+            }
+        }
+
+        // 3. Stream huge files (> 4 MiB) directly to disk using MT LZMA2 (or COPY if incompressible)
+        for idx in huge_indices {
+            ctx.check_point()?;
+            let item = &items[idx];
+            let entry_name = path_to_forward_slash(&item.rel_path);
+            let sz_entry = SevenZArchiveEntry::from_path(&item.abs_path, entry_name.clone());
+            let effective_method = if perf::should_store_incompressible(&item.abs_path, item.size) {
+                CompressionMethod::Store
+            } else {
+                opts.method
+            };
+            writer.set_content_methods(build_content_methods(
+                effective_method,
+                opts.level,
+                opts.dictionary_size_mb,
+                item.size,
+                workers as u32,
+                pw_secret.as_ref(),
+            ));
+            let reader = LazyProgressFileReader::new(
+                item.abs_path.clone(),
+                entry_name,
+                item.size,
+                ctx,
+                &processed_atomic,
+                total_bytes,
+            );
+            writer
+                .push_archive_entry(sz_entry, Some(reader))
+                .map_err(|e| ArchiveError::Internal(e.to_string()))?;
             entries_written += 1;
         }
+
+        // 4. Stream precompressed / Store assets directly without LZMA2 CPU overhead
+        if !store_indices.is_empty() {
+            writer.set_content_methods(build_content_methods(
+                CompressionMethod::Store,
+                0,
+                0,
+                0,
+                1,
+                pw_secret.as_ref(),
+            ));
+            for idx in store_indices {
+                ctx.check_point()?;
+                let item = &items[idx];
+                let entry_name = path_to_forward_slash(&item.rel_path);
+                let sz_entry = SevenZArchiveEntry::from_path(&item.abs_path, entry_name.clone());
+                let reader = LazyProgressFileReader::new(
+                    item.abs_path.clone(),
+                    entry_name,
+                    item.size,
+                    ctx,
+                    &processed_atomic,
+                    total_bytes,
+                );
+                writer
+                    .push_archive_entry(sz_entry, Some(reader))
+                    .map_err(|e| ArchiveError::Internal(e.to_string()))?;
+                entries_written += 1;
+            }
+        }
+
+        // Restore writer content_methods for header encryption check before finish()
+        configure_writer(
+            &mut writer,
+            opts.level,
+            opts.dictionary_size_mb,
+            pw_secret.as_ref(),
+            opts.encrypt_filenames,
+        );
 
         writer
             .finish()
@@ -265,7 +696,7 @@ impl ArchiveFormat for SevenzEngine {
             .map(|s| SecretString::new(s.clone()));
         let pw = to_sevenz_password(pw_secret.as_ref());
 
-        let mut reader = SevenZReader::new(reader_stream, pw).map_err(map_sevenz_err)?;
+        let mut reader = SevenZReader::new(reader_stream, pw.clone()).map_err(map_sevenz_err)?;
         let raw_paths: Vec<String> = reader
             .archive()
             .files
@@ -281,6 +712,10 @@ impl ArchiveFormat for SevenzEngine {
             opts.smart_extract,
             opts.eliminate_dup_root,
         );
+        let mut dest_is_fresh_empty = fs::symlink_metadata(&dest_root_owned).is_err()
+            || fs::read_dir(&dest_root_owned)
+                .ok()
+                .is_some_and(|mut it| it.next().is_none());
         fs::create_dir_all(&dest_root_owned)?;
         let dest_root = dest_root_owned.as_path();
 
@@ -291,16 +726,353 @@ impl ArchiveFormat for SevenzEngine {
             .map(|f| f.size)
             .fold(0u64, u64::saturating_add);
 
-        let mut guard = BombGuard::new(opts.limits.clone(), total_len);
-        let mut processed = 0u64;
-        let mut extracted = 0usize;
+        let logical_cpus = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(4)
+            .max(1);
+        let file_count = reader.archive().files.len().max(1);
+        let avg_entry_bytes = total_declared / (file_count as u64);
+        let small_file_tree_io_bound = file_count >= 128 && avg_entry_bytes < 64 * 1024;
+        let worker_budget = if small_file_tree_io_bound {
+            perf::resolve_small_file_extract_workers(logical_cpus)
+        } else {
+            perf::resolve_worker_threads(0)
+        };
+
         let selected = opts.selected_entries.clone();
         let conflict_policy = opts.conflict_policy;
         let preserve_ts = opts.preserve_timestamps;
 
+        // Pre-validate all entry paths and pre-create all destination directories once with cache
+        let mut verified_dirs = HashSet::<PathBuf>::with_capacity((file_count / 8).max(64));
+        let mut dirs_to_create = BTreeSet::<PathBuf>::new();
+        let mut seen_targets = HashSet::<PathBuf>::with_capacity(file_count);
+        let mut has_duplicate_paths = false;
+
+        if !dest_is_fresh_empty && strip_root.is_none() && !raw_paths.is_empty() {
+            let mut single_root: Option<&str> = None;
+            let mut has_single_folder_root = true;
+            for raw in &raw_paths {
+                let trimmed = raw.trim_start_matches(['/', '\\']).trim_end_matches(['/', '\\']);
+                if trimmed.is_empty() {
+                    continue;
+                }
+                let Some((first, _rest)) = trimmed.split_once(['/', '\\']) else {
+                    if !raw.ends_with('/') && !raw.ends_with('\\') {
+                        has_single_folder_root = false;
+                        break;
+                    }
+                    if let Some(prev) = single_root {
+                        if !prev.eq_ignore_ascii_case(trimmed) {
+                            has_single_folder_root = false;
+                            break;
+                        }
+                    } else {
+                        single_root = Some(trimmed);
+                    }
+                    continue;
+                };
+                if let Some(prev) = single_root {
+                    if !prev.eq_ignore_ascii_case(first) {
+                        has_single_folder_root = false;
+                        break;
+                    }
+                } else {
+                    single_root = Some(first);
+                }
+            }
+            if has_single_folder_root {
+                if let Some(root_name) = single_root {
+                    if fs::symlink_metadata(dest_root.join(root_name)).is_err() {
+                        dest_is_fresh_empty = true;
+                    }
+                }
+            }
+        }
+
+        for entry in &reader.archive().files {
+            if entry.is_anti_item {
+                continue;
+            }
+            let clean_rel = sanitize_entry_path(&entry.name)?;
+            let rel_str = path_to_forward_slash(&clean_rel);
+            if !matches_selected(&selected, &rel_str) {
+                continue;
+            }
+            let adjusted_rel = if let Some(ref prefix) = strip_root {
+                if let Some(stripped) = rel_str.strip_prefix(prefix) {
+                    if stripped.is_empty() {
+                        continue;
+                    }
+                    sanitize_entry_path(stripped)?
+                } else {
+                    clean_rel
+                }
+            } else {
+                clean_rel
+            };
+            let safe_target =
+                resolve_safe_destination_cached(dest_root, &adjusted_rel, &mut verified_dirs)?;
+            if entry.is_directory {
+                dirs_to_create.insert(safe_target);
+            } else {
+                if let Some(parent) = safe_target.parent() {
+                    if !parent.as_os_str().is_empty() {
+                        dirs_to_create.insert(parent.to_path_buf());
+                    }
+                }
+                if !seen_targets.insert(safe_target) {
+                    has_duplicate_paths = true;
+                }
+            }
+        }
+
         let mut dir_cache = DirCache::default();
         let _ = dir_cache.ensure_dir(dest_root);
+        for dir in &dirs_to_create {
+            dir_cache.ensure_dir(dir)?;
+        }
+
+        let resolve_entry_target = |entry_name: &str,
+                                    v_dirs: &mut HashSet<PathBuf>|
+         -> Result<Option<(PathBuf, String)>, ArchiveError> {
+            let clean_rel = sanitize_entry_path(entry_name)?;
+            let rel_str = path_to_forward_slash(&clean_rel);
+            if !matches_selected(&selected, &rel_str) {
+                return Ok(None);
+            }
+            let adjusted_rel = if let Some(ref prefix) = strip_root {
+                if let Some(stripped) = rel_str.strip_prefix(prefix) {
+                    if stripped.is_empty() {
+                        return Ok(None);
+                    }
+                    sanitize_entry_path(stripped)?
+                } else {
+                    clean_rel
+                }
+            } else {
+                clean_rel
+            };
+            let safe_target = resolve_safe_destination_cached(dest_root, &adjusted_rel, v_dirs)?;
+            Ok(Some((safe_target, rel_str)))
+        };
+
+        // Fast Parallel Path for multi-block 7z archives (including bounded solid blocks)
+        if reader.archive().blocks.len() > 1
+            && worker_budget > 1
+            && !has_duplicate_paths
+        {
+            let archive_ref = reader.archive();
+            let guard = AtomicBombGuard::new(opts.limits.clone(), total_len);
+            let processed_atomic = AtomicU64::new(0);
+            let extracted_atomic = AtomicUsize::new(0);
+
+            // Handle directory & zero-byte entries outside compression blocks first
+            for (idx, entry) in archive_ref.files.iter().enumerate() {
+                if entry.is_anti_item || archive_ref.stream_map.file_block_index[idx].is_some() {
+                    continue;
+                }
+                ctx.check_point()?;
+                guard.record_entry()?;
+                let Some((safe_target, _rel_str)) =
+                    resolve_entry_target(&entry.name, &mut verified_dirs)?
+                else {
+                    continue;
+                };
+                if entry.is_directory {
+                    dir_cache.ensure_dir(&safe_target)?;
+                    extracted_atomic.fetch_add(1, Ordering::Relaxed);
+                } else {
+                    let final_target = if dest_is_fresh_empty {
+                        safe_target
+                    } else {
+                        let Some(resolved) =
+                            resolve_conflict_path(&safe_target, conflict_policy)?
+                        else {
+                            continue;
+                        };
+                        resolved
+                    };
+                    let mtime = if preserve_ts && entry.has_last_modified_date {
+                        let raw: u64 = entry.last_modified_date.into();
+                        Some((raw / 10_000_000) as i64 - 11_644_473_600)
+                    } else {
+                        None
+                    };
+                    let (fast_out, out_file) =
+                        FastExtractFile::create_in_verified_dir(&final_target, 0)?;
+                    let committed = fast_out.commit_with_mtime(out_file, 0, mtime)?;
+                    apply_zone_identifier(&committed, zone_id.as_deref());
+                    extracted_atomic.fetch_add(1, Ordering::Relaxed);
+                }
+            }
+
+            let num_blocks = archive_ref.blocks.len();
+            let workers = worker_budget.min(num_blocks).max(1);
+            let next_block = AtomicUsize::new(0);
+            let abort_flag = AtomicBool::new(false);
+            let first_err: parking_lot::Mutex<Option<ArchiveError>> = parking_lot::Mutex::new(None);
+            let zone_ref = zone_id.as_deref();
+
+            std::thread::scope(|scope| {
+                for _ in 0..workers {
+                    let next_ref = &next_block;
+                    let abort_ref = &abort_flag;
+                    let err_ref = &first_err;
+                    let guard_ref = &guard;
+                    let proc_ref = &processed_atomic;
+                    let ext_ref = &extracted_atomic;
+                    let pw_ref = &pw;
+                    let fn_resolve = &resolve_entry_target;
+                    scope.spawn(move || {
+                        perf::set_background_worker_priority();
+                        let mut local_mv = match MultiVolumeReader::open(archive_path) {
+                            Ok(s) => s,
+                            Err(e) => {
+                                abort_ref.store(true, Ordering::Release);
+                                let mut slot = err_ref.lock();
+                                if slot.is_none() {
+                                    *slot = Some(e);
+                                }
+                                return;
+                            }
+                        };
+                        let mut local_v_dirs = HashSet::<PathBuf>::with_capacity(64);
+                        let mut copy_buf = vec![0u8; 256 * 1024];
+
+                        loop {
+                            if abort_ref.load(Ordering::Acquire) || ctx.is_cancelled() {
+                                break;
+                            }
+                            let b_idx = next_ref.fetch_add(1, Ordering::AcqRel);
+                            if b_idx >= num_blocks {
+                                break;
+                            }
+
+                            let mut inner_err: Option<ArchiveError> = None;
+                            let decoder =
+                                BlockDecoder::new(1, b_idx, archive_ref, pw_ref, &mut local_mv);
+                            let dec_res = decoder.for_each_entries(&mut |entry, stream| {
+                                if let Err(e) = ctx.check_point() {
+                                    inner_err = Some(e);
+                                    return Ok(false);
+                                }
+                                if let Err(e) = guard_ref.record_entry() {
+                                    inner_err = Some(e);
+                                    return Ok(false);
+                                }
+                                if entry.is_anti_item {
+                                    return Ok(true);
+                                }
+                                let (safe_target, rel_str) =
+                                    match fn_resolve(&entry.name, &mut local_v_dirs) {
+                                        Ok(Some(pair)) => pair,
+                                        Ok(None) => return Ok(true),
+                                        Err(e) => {
+                                            inner_err = Some(e);
+                                            return Ok(false);
+                                        }
+                                    };
+                                if entry.is_directory {
+                                    if let Err(e) = fs::create_dir_all(&safe_target) {
+                                        inner_err = Some(ArchiveError::Io(e));
+                                        return Ok(false);
+                                    }
+                                    ext_ref.fetch_add(1, Ordering::Relaxed);
+                                    return Ok(true);
+                                }
+                                let final_target = if dest_is_fresh_empty {
+                                    safe_target
+                                } else {
+                                    match resolve_conflict_path(&safe_target, conflict_policy) {
+                                        Ok(Some(p)) => p,
+                                        Ok(None) => return Ok(true),
+                                        Err(e) => {
+                                            inner_err = Some(e);
+                                            return Ok(false);
+                                        }
+                                    }
+                                };
+                                let mtime = if preserve_ts && entry.has_last_modified_date {
+                                    let raw: u64 = entry.last_modified_date.into();
+                                    Some((raw / 10_000_000) as i64 - 11_644_473_600)
+                                } else {
+                                    None
+                                };
+                                let (fast_out, mut out_file) =
+                                    match FastExtractFile::create_in_verified_dir(
+                                        &final_target,
+                                        entry.size,
+                                    ) {
+                                        Ok(pair) => pair,
+                                        Err(e) => {
+                                            inner_err = Some(e);
+                                            return Ok(false);
+                                        }
+                                    };
+                                let mut r = stream;
+                                let written = match stream_copy_no_crc_atomic(
+                                    &mut r,
+                                    &mut out_file,
+                                    guard_ref,
+                                    CopyProgress {
+                                        ctx,
+                                        total_bytes: total_declared,
+                                        current_label: &rel_str,
+                                    },
+                                    proc_ref,
+                                    &mut copy_buf,
+                                ) {
+                                    Ok(w) => w,
+                                    Err(e) => {
+                                        inner_err = Some(e);
+                                        return Ok(false);
+                                    }
+                                };
+                                match fast_out.commit_with_mtime(out_file, written, mtime) {
+                                    Ok(committed) => {
+                                        apply_zone_identifier(&committed, zone_ref);
+                                        ext_ref.fetch_add(1, Ordering::Relaxed);
+                                        Ok(true)
+                                    }
+                                    Err(e) => {
+                                        inner_err = Some(e);
+                                        Ok(false)
+                                    }
+                                }
+                            });
+
+                            if let Some(e) = inner_err.or_else(|| dec_res.err().map(map_sevenz_err))
+                            {
+                                abort_ref.store(true, Ordering::Release);
+                                let mut slot = err_ref.lock();
+                                if slot.is_none() {
+                                    *slot = Some(e);
+                                }
+                                break;
+                            }
+                        }
+                    });
+                }
+            });
+
+            if let Some(err) = first_err.into_inner() {
+                return Err(err);
+            }
+            return Ok(ExtractResult {
+                output_dir: dest_root_owned.to_string_lossy().into_owned(),
+                entries_extracted: extracted_atomic.load(Ordering::Relaxed),
+                bytes_written: processed_atomic.load(Ordering::Relaxed),
+            });
+        }
+
+        // Sequential / Solid 7z extraction path using pre-created dir cache, MT decoder, and single-open mtime
+        reader.set_thread_count(worker_budget as u32);
+        let mut guard = BombGuard::new(opts.limits.clone(), total_len);
+        let mut processed = 0u64;
+        let mut extracted = 0usize;
         let mut inner_err: Option<ArchiveError> = None;
+        let mut copy_buf = vec![0u8; 256 * 1024];
 
         let res = reader.for_each_entries_with_decision(|entry, stream| {
             if let Err(e) = ctx.check_point() {
@@ -315,40 +1087,10 @@ impl ArchiveFormat for SevenzEngine {
                 return Ok(EntryDecision::Continue);
             }
 
-            let clean_rel = match sanitize_entry_path(&entry.name) {
-                Ok(p) => p,
-                Err(e) => {
-                    inner_err = Some(e);
-                    return Ok(EntryDecision::Stop);
-                }
-            };
-            let rel_str = path_to_forward_slash(&clean_rel);
-
-            if !matches_selected(&selected, &rel_str) {
-                return Ok(EntryDecision::Continue);
-            }
-
-            let adjusted_rel = if let Some(ref prefix) = strip_root {
-                if let Some(stripped) = rel_str.strip_prefix(prefix) {
-                    if stripped.is_empty() {
-                        return Ok(EntryDecision::Continue);
-                    }
-                    match sanitize_entry_path(stripped) {
-                        Ok(p) => p,
-                        Err(e) => {
-                            inner_err = Some(e);
-                            return Ok(EntryDecision::Stop);
-                        }
-                    }
-                } else {
-                    clean_rel.clone()
-                }
-            } else {
-                clean_rel.clone()
-            };
-
-            let safe_target = match resolve_safe_destination(dest_root, &adjusted_rel) {
-                Ok(p) => p,
+            let (safe_target, rel_str) = match resolve_entry_target(&entry.name, &mut verified_dirs)
+            {
+                Ok(Some(pair)) => pair,
+                Ok(None) => return Ok(EntryDecision::Continue),
                 Err(e) => {
                     inner_err = Some(e);
                     return Ok(EntryDecision::Stop);
@@ -364,17 +1106,21 @@ impl ArchiveFormat for SevenzEngine {
                 return Ok(EntryDecision::Continue);
             }
 
-            let final_target = match resolve_conflict_path(&safe_target, conflict_policy) {
-                Ok(Some(p)) => p,
-                Ok(None) => return Ok(EntryDecision::Continue),
-                Err(e) => {
-                    inner_err = Some(e);
-                    return Ok(EntryDecision::Stop);
+            let final_target = if dest_is_fresh_empty && !has_duplicate_paths {
+                safe_target
+            } else {
+                match resolve_conflict_path(&safe_target, conflict_policy) {
+                    Ok(Some(p)) => p,
+                    Ok(None) => return Ok(EntryDecision::Continue),
+                    Err(e) => {
+                        inner_err = Some(e);
+                        return Ok(EntryDecision::Stop);
+                    }
                 }
             };
 
             let (fast_out, mut out_file) =
-                match FastExtractFile::create(&final_target, entry.size, &mut dir_cache) {
+                match FastExtractFile::create_in_verified_dir(&final_target, entry.size) {
                     Ok(pair) => pair,
                     Err(e) => {
                         inner_err = Some(e);
@@ -383,14 +1129,17 @@ impl ArchiveFormat for SevenzEngine {
                 };
 
             let mut reader_wrap = stream;
-            let written = match stream_copy_guarded(
+            let written = match stream_copy_guarded_with_buf(
                 &mut reader_wrap,
                 Some(&mut out_file),
                 Some(&mut guard),
-                ctx,
+                CopyProgress {
+                    ctx,
+                    total_bytes: total_declared,
+                    current_label: &rel_str,
+                },
                 &mut processed,
-                total_declared,
-                &rel_str,
+                &mut copy_buf,
             ) {
                 Ok((w, _)) => w,
                 Err(e) => {
@@ -398,23 +1147,16 @@ impl ArchiveFormat for SevenzEngine {
                     return Ok(EntryDecision::Stop);
                 }
             };
-            if let Err(e) = out_file
-                .flush()
-                .and_then(|_| fast_out.ensure_final_len(&out_file, written))
-            {
-                inner_err = Some(ArchiveError::Io(e));
-                return Ok(EntryDecision::Stop);
-            }
-            drop(out_file);
+            let mtime = if preserve_ts && entry.has_last_modified_date {
+                let raw: u64 = entry.last_modified_date.into();
+                Some((raw / 10_000_000) as i64 - 11_644_473_600)
+            } else {
+                None
+            };
 
-            match fast_out.commit() {
+            match fast_out.commit_with_mtime(out_file, written, mtime) {
                 Ok(committed) => {
                     apply_zone_identifier(&committed, zone_id.as_deref());
-                    if preserve_ts && entry.has_last_modified_date {
-                        let raw: u64 = entry.last_modified_date.into();
-                        let secs = (raw / 10_000_000) as i64 - 11_644_473_600;
-                        apply_mtime(&committed, Some(secs));
-                    }
                     extracted += 1;
                     Ok(EntryDecision::Continue)
                 }
@@ -460,6 +1202,7 @@ impl ArchiveFormat for SevenzEngine {
         let mut processed = 0u64;
         let mut tested = 0usize;
         let mut inner_err: Option<ArchiveError> = None;
+        let mut copy_buf = vec![0u8; 256 * 1024];
 
         let res = reader.for_each_entries_with_decision(|entry, stream| {
             if let Err(e) = ctx.check_point() {
@@ -476,14 +1219,17 @@ impl ArchiveFormat for SevenzEngine {
             }
             if !entry.is_directory {
                 let mut r = stream;
-                if let Err(e) = stream_copy_guarded(
+                if let Err(e) = stream_copy_guarded_with_buf(
                     &mut r,
                     Option::<&mut std::io::Sink>::None,
                     Some(&mut guard),
-                    ctx,
+                    CopyProgress {
+                        ctx,
+                        total_bytes: total_declared,
+                        current_label: &entry.name,
+                    },
                     &mut processed,
-                    total_declared,
-                    &entry.name,
+                    &mut copy_buf,
                 ) {
                     inner_err = Some(e);
                     return Ok(EntryDecision::Stop);
@@ -592,7 +1338,7 @@ impl ArchiveFormat for SevenzEngine {
             ));
         }
         rewrite_sevenz_archive(archive_path, password, |writer, reader| {
-            let (items, _) = collect_source_files(sources, &[], &[], false)?;
+            let (items, _) = collect_source_files_with_progress(sources, &[], &[], false, None)?;
             let incoming_names: std::collections::HashSet<String> = items
                 .iter()
                 .map(|i| path_to_forward_slash(&i.rel_path))

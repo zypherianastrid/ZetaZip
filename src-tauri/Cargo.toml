@@ -1,12 +1,12 @@
 [package]
-name = "arcpress"
-version = "1.6.0"
-description = "ArcPress — Fast, secure, modern file archiver and compressor"
-authors = ["ArcPress Contributors"]
+name = "zetazip"
+version = "1.7.0"
+description = "ZetaZip — Fast, secure, modern file archiver and compressor"
+authors = ["ZetaZip Contributors"]
 edition = "2021"
 
 [lib]
-name = "arcpress_lib"
+name = "zetazip_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

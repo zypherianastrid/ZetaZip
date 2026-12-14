@@ -3,7 +3,7 @@
     position: fixed;
     inset: 0;
     z-index: var(--z-modal);
-    background-color: rgba(8, 10, 14, 0.64);
+    background-color: rgba(19, 23, 34, 0.56);
     backdrop-filter: blur(4px);
     display: flex;
     align-items: center;
@@ -23,7 +23,7 @@
     width: 100%;
     max-width: 480px;
     background-color: var(--bg-surface);
-    border: 1px solid var(--border-control);
+    border: 0;
     border-radius: var(--radius-xl);
     box-shadow: var(--shadow-overlay);
     padding: 20px;
@@ -46,7 +46,7 @@
     position: fixed;
     inset: 0;
     z-index: var(--z-drawer);
-    background-color: rgba(8, 10, 14, 0.56);
+    background-color: rgba(19, 23, 34, 0.50);
     display: flex;
     justify-content: flex-end;
   }
@@ -112,7 +112,7 @@
     max-width: 90vw;
     height: 100%;
     background-color: var(--bg-surface);
-    border-left: 1px solid var(--border-control);
+    border-left: 0;
     box-shadow: var(--shadow-overlay);
     padding: 20px;
     display: flex;
@@ -123,7 +123,7 @@
 
   .ap-drawer-backdrop[data-side='left'] .ap-drawer-panel {
     border-left: none;
-    border-right: 1px solid var(--border-control);
+    border-right: 0;
   }
 
   .ap-drawer-panel[data-side='right'][data-phase='entering'] {
@@ -150,7 +150,7 @@
     padding: 6px;
     background-color: var(--bg-elevated);
     backdrop-filter: blur(12px);
-    border: 1px solid var(--border-control);
+    border: 0;
     border-radius: var(--radius-lg);
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
     transform-origin: top left;
@@ -182,11 +182,11 @@
 
   .ap-context-item:hover:not([aria-disabled='true']),
   .ap-context-item[data-focused='true']:not([aria-disabled='true']) {
-    background-color: var(--bg-hover);
-    transform: translateX(2px);
+    background-color: var(--zz-state-hover);
   }
 
   .ap-context-item:active:not([aria-disabled='true']) {
+    background-color: var(--zz-state-active);
     transform: scale(0.985);
   }
 
@@ -214,7 +214,7 @@
     padding: 12px;
     background-color: var(--bg-elevated);
     backdrop-filter: blur(12px);
-    border: 1px solid var(--border-control);
+    border: 0;
     border-radius: var(--radius-lg);
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
     transform-origin: top left;

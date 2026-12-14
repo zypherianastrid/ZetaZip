@@ -1,6 +1,8 @@
+use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{BufReader, BufWriter, Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use bzip2::read::BzDecoder;
 use bzip2::write::BzEncoder;
@@ -8,27 +10,27 @@ use bzip2::Compression as BzCompression;
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
 use flate2::Compression as GzCompression;
-use tar::{Archive as TarArchive, Builder as TarBuilder, EntryType};
+use tar::{Archive as TarArchive, Builder as TarBuilder, EntryType, Header};
 use xz2::read::XzDecoder;
 use xz2::write::XzEncoder;
 
 use crate::engine::io_helpers::{
-    collect_source_files, resolve_conflict_path, stream_copy_guarded, AtomicOutputFile,
-    FastExtractFile,
+    collect_source_files_with_progress, resolve_conflict_path, stream_copy_guarded_with_buf,
+    AtomicOutputFile, CopyProgress, FastExtractFile, ProgressReader,
 };
 use crate::engine::perf::{self, DirCache};
 use crate::engine::split_volume::{split_file_into_volumes, MultiVolumeReader};
 use crate::engine::{
-    apply_mtime, apply_zone_identifier, build_entry_preview, is_image_extension,
-    matches_selected, path_to_forward_slash, read_archive_zone_id, remove_sources_if_requested,
-    ArchiveEntryInfo, ArchiveFormat, ArchiveFormatKind, CreateArchiveOptions, CreateResult,
-    EntryPreview, ExtractArchiveOptions, ExtractResult, PreviewKind, TestResult,
-    PREVIEW_IMAGE_LIMIT, PREVIEW_TEXT_LIMIT,
+    apply_zone_identifier, build_entry_preview, is_image_extension, matches_selected,
+    path_to_forward_slash, read_archive_zone_id, remove_sources_if_requested, ArchiveEntryInfo,
+    ArchiveFormat, ArchiveFormatKind, CreateArchiveOptions, CreateResult, EntryPreview,
+    ExtractArchiveOptions, ExtractResult, PreviewKind, TestResult, PREVIEW_IMAGE_LIMIT,
+    PREVIEW_TEXT_LIMIT,
 };
 use crate::error::ArchiveError;
 use crate::jobs::JobContext;
 use crate::security::{
-    resolve_safe_destination, sanitize_entry_path, BombGuard, SecretString, SecurityLimits,
+    resolve_safe_destination_cached, sanitize_entry_path, BombGuard, SecretString, SecurityLimits,
 };
 
 pub struct TarEngine {
@@ -173,11 +175,12 @@ impl ArchiveFormat for TarEngine {
         opts: &CreateArchiveOptions,
         ctx: &JobContext,
     ) -> Result<CreateResult, ArchiveError> {
-        let (items, total_bytes) = collect_source_files(
+        let (items, total_bytes) = collect_source_files_with_progress(
             &opts.sources,
             &opts.include_patterns,
             &opts.exclude_patterns,
             opts.ignore_hidden,
+            Some(ctx),
         )?;
 
         let out_path = Path::new(&opts.output_path);
@@ -185,7 +188,8 @@ impl ArchiveFormat for TarEngine {
         let encoder = self.open_writer(file, opts.level, opts.threads)?;
         let mut builder = TarBuilder::new(encoder);
 
-        let mut processed = 0u64;
+        let processed_atomic = AtomicU64::new(0);
+        let progress_total = total_bytes.max(1);
         let mut entries_written = 0usize;
 
         for item in &items {
@@ -198,9 +202,26 @@ impl ArchiveFormat for TarEngine {
             }
 
             let mut src = perf::open_sequential_read(&item.abs_path)?;
-            builder.append_file(&item.rel_path, &mut src)?;
-            processed = processed.saturating_add(item.size);
-            ctx.report_progress(processed, total_bytes, Some(&rel_str));
+            if item.size > 4 * 1024 * 1024 {
+                let meta = src.metadata()?;
+                let mut header = Header::new_gnu();
+                header.set_metadata(&meta);
+                header.set_cksum();
+                let mut reader = ProgressReader::new(
+                    src,
+                    ctx,
+                    &processed_atomic,
+                    progress_total,
+                    &rel_str,
+                );
+                builder.append_data(&mut header, &item.rel_path, &mut reader)?;
+            } else {
+                builder.append_file(&item.rel_path, &mut src)?;
+                let done = processed_atomic
+                    .fetch_add(item.size, Ordering::Relaxed)
+                    .saturating_add(item.size);
+                ctx.report_progress(done, progress_total, Some(&rel_str));
+            }
             entries_written += 1;
         }
 
@@ -248,6 +269,12 @@ impl ArchiveFormat for TarEngine {
         let mut extracted = 0usize;
         let mut dir_cache = DirCache::default();
         let _ = dir_cache.ensure_dir(dest_root);
+        let dest_is_fresh_empty = fs::read_dir(dest_root)
+            .map(|mut d| d.next().is_none())
+            .unwrap_or(false);
+        let mut verified_dirs: HashSet<PathBuf> = HashSet::new();
+        let mut seen_targets: HashSet<PathBuf> = HashSet::new();
+        let mut copy_buf = vec![0u8; 256 * 1024];
 
         for entry_res in tar.entries()? {
             ctx.check_point()?;
@@ -268,7 +295,8 @@ impl ArchiveFormat for TarEngine {
                 return Err(ArchiveError::SymlinkBlocked(rel_str));
             }
 
-            let safe_target = resolve_safe_destination(dest_root, &clean_rel)?;
+            let safe_target =
+                resolve_safe_destination_cached(dest_root, &clean_rel, &mut verified_dirs)?;
 
             if entry_type.is_dir() {
                 dir_cache.ensure_dir(&safe_target)?;
@@ -280,32 +308,39 @@ impl ArchiveFormat for TarEngine {
                 continue;
             }
 
-            let Some(final_target) = resolve_conflict_path(&safe_target, opts.conflict_policy)? else {
-                continue;
+            let final_target = if dest_is_fresh_empty && seen_targets.insert(safe_target.clone()) {
+                safe_target
+            } else {
+                let Some(resolved) = resolve_conflict_path(&safe_target, opts.conflict_policy)?
+                else {
+                    continue;
+                };
+                resolved
             };
 
-            let mtime = entry.header().mtime().ok().map(|v| v as i64);
+            let mtime = if opts.preserve_timestamps {
+                entry.header().mtime().ok().map(|v| v as i64)
+            } else {
+                None
+            };
             let entry_size = entry.header().size().unwrap_or(0);
             let est_total = compressed_len.max(processed.saturating_add(entry_size));
             let (fast_out, mut out_file) =
                 FastExtractFile::create(&final_target, entry_size, &mut dir_cache)?;
-            let (written, _) = stream_copy_guarded(
+            let (written, _) = stream_copy_guarded_with_buf(
                 &mut entry,
                 Some(&mut out_file),
                 Some(&mut guard),
-                ctx,
+                CopyProgress {
+                    ctx,
+                    total_bytes: est_total,
+                    current_label: &rel_str,
+                },
                 &mut processed,
-                est_total,
-                &rel_str,
+                &mut copy_buf,
             )?;
-            out_file.flush()?;
-            fast_out.ensure_final_len(&out_file, written)?;
-            drop(out_file);
-            let committed = fast_out.commit()?;
+            let committed = fast_out.commit_with_mtime(out_file, written, mtime)?;
             apply_zone_identifier(&committed, zone_id.as_deref());
-            if opts.preserve_timestamps {
-                apply_mtime(&committed, mtime);
-            }
             extracted += 1;
         }
 
@@ -329,6 +364,7 @@ impl ArchiveFormat for TarEngine {
 
         let mut processed = 0u64;
         let mut tested = 0usize;
+        let mut copy_buf = vec![0u8; 256 * 1024];
 
         for entry_res in tar.entries()? {
             ctx.check_point()?;
@@ -340,14 +376,17 @@ impl ArchiveFormat for TarEngine {
             if entry.header().entry_type().is_file() {
                 let sz = entry.header().size().unwrap_or(0);
                 let est_total = processed.saturating_add(sz);
-                stream_copy_guarded(
+                stream_copy_guarded_with_buf(
                     &mut entry,
                     Option::<&mut std::io::Sink>::None,
                     Some(&mut guard),
-                    ctx,
+                    CopyProgress {
+                        ctx,
+                        total_bytes: est_total,
+                        current_label: &raw_path,
+                    },
                     &mut processed,
-                    est_total,
-                    &raw_path,
+                    &mut copy_buf,
                 )?;
             }
             tested += 1;

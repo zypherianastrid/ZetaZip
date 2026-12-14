@@ -63,7 +63,8 @@ def run_stage4_checks() -> None:
             page.on("pageerror", lambda err: errors.append(str(err)))
             page.goto(BASE_URL, wait_until="networkidle")
 
-            # 1. Default view is CreateView matching Main.dc.html
+            # 1. Navigate to CreateView via Browse Toolbar
+            page.get_by_test_id("toolbar-new-archive").click()
             create_view = page.get_by_test_id("create-view")
             create_view.wait_for(state="visible", timeout=3000)
             assert_zero_forbidden_native(page)

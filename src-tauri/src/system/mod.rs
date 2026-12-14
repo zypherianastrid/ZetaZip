@@ -80,6 +80,15 @@ pub struct LocalDirEntry {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "../../src/ipc/bindings/")]
+pub struct QuickAccessDirs {
+    pub desktop: Option<String>,
+    pub downloads: Option<String>,
+    pub documents: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "../../src/ipc/bindings/")]
 pub struct LocalDirListing {
     pub current_dir: String,
     pub parent_dir: Option<String>,
@@ -167,7 +176,10 @@ pub fn parse_startup_args(raw_args: &[String]) -> Option<StartupAction> {
         }
         if idx == 0 {
             let lower = trimmed.to_ascii_lowercase();
-            if lower.ends_with("arcpress.exe")
+            if lower.ends_with("zetazip.exe")
+                || lower.ends_with("/zetazip")
+                || lower.ends_with("\\zetazip")
+                || lower.ends_with("arcpress.exe")
                 || lower.ends_with("/arcpress")
                 || lower.ends_with("\\arcpress")
             {
@@ -297,7 +309,7 @@ pub fn handle_second_instance(app: &AppHandle, args: Vec<String>, _cwd: String) 
             action
         };
         apply_window_mode_for_action(app, &emitted);
-        let _ = app.emit("arcpress://startup-action", emitted);
+        let _ = app.emit("zetazip://startup-action", emitted);
     }
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
@@ -450,6 +462,26 @@ pub fn inspect_paths_metadata(paths: &[String]) -> Vec<PathMetaInfo> {
         .collect()
 }
 
+pub fn get_quick_access_dirs() -> QuickAccessDirs {
+    let home = std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(std::path::PathBuf::from);
+    let resolve = |sub: &str| -> Option<String> {
+        let base = home.as_ref()?;
+        let p = base.join(sub);
+        if p.is_dir() {
+            Some(p.to_string_lossy().into_owned())
+        } else {
+            None
+        }
+    };
+    QuickAccessDirs {
+        desktop: resolve("Desktop"),
+        downloads: resolve("Downloads"),
+        documents: resolve("Documents"),
+    }
+}
+
 /// [OPTIMASI-19] Lists a local filesystem directory safely for Dual-Pane OS <-> Archive browsing.
 pub fn list_local_directory(dir_path: Option<&str>) -> Result<LocalDirListing, ArchiveError> {
     let resolved = match dir_path.map(str::trim).filter(|s| !s.is_empty()) {
@@ -563,16 +595,18 @@ mod win_reg {
     use std::process::Command;
 
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    const FILE_MENU_KEY: &str = r"HKCU\Software\Classes\*\shell\ArcPress";
-    const FILE_OPEN_LEGACY_KEY: &str = r"HKCU\Software\Classes\*\shell\ArcPress.Open";
-    const DIR_MENU_KEY: &str = r"HKCU\Software\Classes\Directory\shell\ArcPress";
-    const DIR_COMPRESS_LEGACY_KEY: &str = r"HKCU\Software\Classes\Directory\shell\ArcPress.Compress";
-    const PROGID_KEY: &str = r"HKCU\Software\Classes\ArcPress.Archive";
-    const COM_CLSID_KEY: &str = r"HKCU\Software\Classes\CLSID\{7A9A14D9-7E31-4B52-9C01-A2C8E4B70101}";
+    const FILE_MENU_KEY: &str = r"HKCU\Software\Classes\*\shell\ZetaZip";
+    const FILE_OPEN_LEGACY_KEY: &str = r"HKCU\Software\Classes\*\shell\ArcPress";
+    const DIR_MENU_KEY: &str = r"HKCU\Software\Classes\Directory\shell\ZetaZip";
+    const DIR_COMPRESS_LEGACY_KEY: &str = r"HKCU\Software\Classes\Directory\shell\ArcPress";
+    const PROGID_KEY: &str = r"HKCU\Software\Classes\ZetaZip.Archive";
+    const LEGACY_PROGID_KEY: &str = r"HKCU\Software\Classes\ArcPress.Archive";
+    const COM_CLSID_KEY: &str = r"HKCU\Software\Classes\CLSID\{8B4F2C10-9D42-4E61-A315-B4D9F2E80101}";
+    const LEGACY_COM_CLSID_KEY: &str = r"HKCU\Software\Classes\CLSID\{7A9A14D9-7E31-4B52-9C01-A2C8E4B70101}";
 
     fn find_shell_ext_dll() -> Option<std::path::PathBuf> {
         let exe = std::env::current_exe().ok()?;
-        let sibling = exe.parent()?.join("arcpress_shell.dll");
+        let sibling = exe.parent()?.join("zetazip_shell.dll");
         if sibling.is_file() {
             return Some(sibling);
         }
@@ -627,8 +661,7 @@ mod win_reg {
     }
 
     pub fn query_status() -> OsIntegrationStatus {
-        let explorer_ok = run_reg_status(&["query", FILE_MENU_KEY])
-            || run_reg_status(&["query", FILE_OPEN_LEGACY_KEY]);
+        let explorer_ok = run_reg_status(&["query", FILE_MENU_KEY]);
         let assoc_ok = run_reg_status(&["query", PROGID_KEY]);
         let com_dll = find_shell_ext_dll().is_some();
         OsIntegrationStatus {
@@ -646,18 +679,19 @@ mod win_reg {
     }
 
     pub fn set_explorer_context_menu(enabled: bool) -> Result<OsIntegrationStatus, ArchiveError> {
-        // Clean legacy flat keys when toggling
+        // Clean legacy ArcPress keys when toggling
         let _ = run_reg_status(&["delete", FILE_OPEN_LEGACY_KEY, "/f"]);
         let _ = run_reg_status(&["delete", DIR_COMPRESS_LEGACY_KEY, "/f"]);
+        let _ = run_reg_status(&["delete", LEGACY_COM_CLSID_KEY, "/f"]);
 
         if enabled {
             let exe = current_exe_quoted()?;
             let icon_val = format!("{exe},0");
 
             if let Some(dll_path) = find_shell_ext_dll() {
-                // [OPTIMASI-18] Register in-process IExplorerCommand COM handler for Windows 11/Explorer
+                // Register in-process IExplorerCommand COM handler for Windows 11/Explorer
                 let inproc = format!(r"{COM_CLSID_KEY}\InprocServer32");
-                run_reg_checked(&["add", COM_CLSID_KEY, "/ve", "/d", "ArcPress Shell Command", "/f"])?;
+                run_reg_checked(&["add", COM_CLSID_KEY, "/ve", "/d", "ZetaZip Shell Command", "/f"])?;
                 run_reg_checked(&["add", &inproc, "/ve", "/d", &dll_path.to_string_lossy(), "/f"])?;
                 run_reg_checked(&["add", &inproc, "/v", "ThreadingModel", "/d", "Apartment", "/f"])?;
             }
@@ -665,11 +699,9 @@ mod win_reg {
             // keep SubCommands clean while retaining COM_CLSID_KEY registration above.
             let _ = run_reg_status(&["delete", FILE_MENU_KEY, "/v", "ExplorerCommandHandler", "/f"]);
             let _ = run_reg_status(&["delete", DIR_MENU_KEY, "/v", "ExplorerCommandHandler", "/f"]);
-            let _ = run_reg_status(&["delete", &format!(r"{FILE_MENU_KEY}\shell\05Hash"), "/f"]);
-            let _ = run_reg_status(&["delete", &format!(r"{DIR_MENU_KEY}\shell\02Hash"), "/f"]);
 
-            // [OPTIMASI-NANAZIP] Cascaded "ArcPress" submenu on files & folders with MultiSelectModel=Player
-            run_reg_checked(&["add", FILE_MENU_KEY, "/v", "MUIVerb", "/d", "ArcPress", "/f"])?;
+            // Cascaded "ZetaZip" submenu on files & folders with MultiSelectModel=Player
+            run_reg_checked(&["add", FILE_MENU_KEY, "/v", "MUIVerb", "/d", "ZetaZip", "/f"])?;
             run_reg_checked(&["add", FILE_MENU_KEY, "/v", "Icon", "/d", &icon_val, "/f"])?;
             run_reg_checked(&["add", FILE_MENU_KEY, "/v", "SubCommands", "/d", "", "/f"])?;
             run_reg_checked(&["add", FILE_MENU_KEY, "/v", "MultiSelectModel", "/d", "Player", "/f"])?;
@@ -684,7 +716,7 @@ mod win_reg {
             add_submenu_verb(FILE_MENU_KEY, "08CompressTarZst", "Compress to .tar.zst", &icon_val, &format!("{exe} --compress-tar-zst \"%1\""))?;
             add_submenu_verb(FILE_MENU_KEY, "09Hash", "CRC SHA / Hash", &icon_val, &format!("{exe} --hash \"%1\""))?;
 
-            run_reg_checked(&["add", DIR_MENU_KEY, "/v", "MUIVerb", "/d", "ArcPress", "/f"])?;
+            run_reg_checked(&["add", DIR_MENU_KEY, "/v", "MUIVerb", "/d", "ZetaZip", "/f"])?;
             run_reg_checked(&["add", DIR_MENU_KEY, "/v", "Icon", "/d", &icon_val, "/f"])?;
             run_reg_checked(&["add", DIR_MENU_KEY, "/v", "SubCommands", "/d", "", "/f"])?;
             run_reg_checked(&["add", DIR_MENU_KEY, "/v", "MultiSelectModel", "/d", "Player", "/f"])?;
@@ -703,23 +735,26 @@ mod win_reg {
     }
 
     pub fn set_file_associations(enabled: bool) -> Result<OsIntegrationStatus, ArchiveError> {
+        let _ = run_reg_status(&["delete", LEGACY_PROGID_KEY, "/f"]);
         if enabled {
             let exe = current_exe_quoted()?;
             let open_cmd = format!("{exe} \"%1\"");
             let icon_val = format!("{exe},0");
 
-            run_reg_checked(&["add", PROGID_KEY, "/ve", "/d", "ArcPress Archive", "/f"])?;
+            run_reg_checked(&["add", PROGID_KEY, "/ve", "/d", "ZetaZip Archive", "/f"])?;
             run_reg_checked(&["add", &format!("{PROGID_KEY}\\DefaultIcon"), "/ve", "/d", &icon_val, "/f"])?;
             run_reg_checked(&["add", &format!("{PROGID_KEY}\\shell\\open\\command"), "/ve", "/d", &open_cmd, "/f"])?;
 
             for ext in ARCHIVE_EXTENSIONS {
                 let owp_key = format!(r"HKCU\Software\Classes\.{ext}\OpenWithProgids");
-                run_reg_checked(&["add", &owp_key, "/v", "ArcPress.Archive", "/t", "REG_SZ", "/d", "", "/f"])?;
+                let _ = run_reg_status(&["delete", &owp_key, "/v", "ArcPress.Archive", "/f"]);
+                run_reg_checked(&["add", &owp_key, "/v", "ZetaZip.Archive", "/t", "REG_SZ", "/d", "", "/f"])?;
             }
         } else {
             let _ = run_reg_status(&["delete", PROGID_KEY, "/f"]);
             for ext in ARCHIVE_EXTENSIONS {
                 let owp_key = format!(r"HKCU\Software\Classes\.{ext}\OpenWithProgids");
+                let _ = run_reg_status(&["delete", &owp_key, "/v", "ZetaZip.Archive", "/f"]);
                 let _ = run_reg_status(&["delete", &owp_key, "/v", "ArcPress.Archive", "/f"]);
             }
         }

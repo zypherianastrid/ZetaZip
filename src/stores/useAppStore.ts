@@ -7,12 +7,21 @@ import {
 } from '@/ipc/archive';
 import { isTauriRuntime } from '@/utils/env';
 
-export type NavSection = 'create' | 'extract' | 'browse' | 'queue' | 'history' | 'settings' | 'tools';
+export type NavSection = 'browse' | 'create' | 'extract' | 'queue' | 'history' | 'tools' | 'settings';
 export type ThemeMode = 'dark' | 'light' | 'system';
-export type AccentPreset = 'windows' | 'blue' | 'emerald' | 'violet' | 'amber' | 'rose';
+export type AccentPreset = 'violet' | 'windows' | 'blue' | 'emerald' | 'amber' | 'rose';
 export type DensityMode = 'comfortable' | 'compact';
 export type DefaultPreset = 'fast' | 'balanced' | 'maximum';
 export type DefaultExtractConflict = 'ask' | 'overwrite' | 'skip' | 'rename';
+export type QuickAccessKind = 'desktop' | 'downloads' | 'documents';
+
+export interface ArchiveTabRecord {
+  id: string;
+  path: string;
+  name: string;
+  encrypted: boolean;
+  isDemo?: boolean;
+}
 
 export interface CustomCompressionPreset {
   id: string;
@@ -55,12 +64,10 @@ export interface PersistedSettings {
   defaultConflictPolicy: DefaultExtractConflict;
   explorerContextMenu: boolean;
   fileAssociations: boolean;
-  // [OPTIMASI-NANAZIP] NanaZip Smart Extraction, Dup Root elimination, MoTW Zone.Identifier, Auto-open folder
   smartExtract: boolean;
   eliminateDupRoot: boolean;
   preserveZoneId: boolean;
   openFolderAfterExtract: boolean;
-  // [OPTIMASI-GPU] Hybrid CPU + GPU Hardware Acceleration settings
   accelMode: ProcessingEngineMode;
   gpuBackend: GpuBackendKind;
   maxVramPercent: number;
@@ -69,29 +76,32 @@ export interface PersistedSettings {
   multiGpuEnabled: boolean;
 }
 
-const SETTINGS_STORAGE_KEY = 'arcpress.settings.v1';
-const CUSTOM_PRESETS_STORAGE_KEY = 'arcpress.customPresets.v1';
-const BACKUP_PROFILES_STORAGE_KEY = 'arcpress.backupProfiles.v1';
-const LEGACY_SETTINGS_KEY = 'archivepeak.settings.v1';
-const LEGACY_CUSTOM_PRESETS_KEY = 'archivepeak.customPresets.v1';
-const LEGACY_BACKUP_PROFILES_KEY = 'archivepeak.backupProfiles.v1';
+const SETTINGS_STORAGE_KEY = 'zetazip.settings.v1';
+const CUSTOM_PRESETS_STORAGE_KEY = 'zetazip.customPresets.v1';
+const BACKUP_PROFILES_STORAGE_KEY = 'zetazip.backupProfiles.v1';
+const LEGACY_KEYS_SETTINGS = ['arcpress.settings.v1', 'archivepeak.settings.v1'];
+const LEGACY_KEYS_PRESETS = ['arcpress.customPresets.v1', 'archivepeak.customPresets.v1'];
+const LEGACY_KEYS_BACKUPS = ['arcpress.backupProfiles.v1', 'archivepeak.backupProfiles.v1'];
 
-function readStorageWithLegacyMigration(primaryKey: string, legacyKey: string): string | null {
+function readStorageWithLegacyMigration(primaryKey: string, legacyKeys: string[]): string | null {
   const current = window.localStorage.getItem(primaryKey);
   if (current !== null) return current;
-  const legacy = window.localStorage.getItem(legacyKey);
-  if (legacy !== null) {
-    try {
-      window.localStorage.setItem(primaryKey, legacy);
-    } catch {
-      // Ignore storage quota errors cleanly
+  for (const legacyKey of legacyKeys) {
+    const legacy = window.localStorage.getItem(legacyKey);
+    if (legacy !== null) {
+      try {
+        window.localStorage.setItem(primaryKey, legacy);
+      } catch {
+        // Ignore storage quota errors cleanly
+      }
+      return legacy;
     }
   }
-  return legacy;
+  return null;
 }
 
 const VALID_THEMES = new Set<ThemeMode>(['dark', 'light', 'system']);
-const VALID_ACCENTS = new Set<AccentPreset>(['windows', 'blue', 'emerald', 'violet', 'amber', 'rose']);
+const VALID_ACCENTS = new Set<AccentPreset>(['violet', 'windows', 'blue', 'emerald', 'amber', 'rose']);
 const VALID_DENSITIES = new Set<DensityMode>(['comfortable', 'compact']);
 const VALID_LOCALES = new Set<Locale>(['id', 'en']);
 const VALID_PRESETS = new Set<DefaultPreset>(['fast', 'balanced', 'maximum']);
@@ -101,10 +111,10 @@ const VALID_GPU_BACKENDS = new Set<GpuBackendKind>(['auto', 'nvcomp', 'opencl', 
 
 export const DEFAULT_SETTINGS: PersistedSettings = {
   theme: 'dark',
-  accent: 'blue',
+  accent: 'violet',
   density: 'comfortable',
   reducedMotion: false,
-  locale: 'id',
+  locale: 'en',
   defaultExtractDir: '',
   defaultPreset: 'balanced',
   defaultThreads: 0,
@@ -125,11 +135,10 @@ export const DEFAULT_SETTINGS: PersistedSettings = {
   multiGpuEnabled: false,
 };
 
-// [OPTIMASI-08] Validate every enum/primitive read from localStorage against allowed sets
 function loadPersistedSettings(): PersistedSettings {
   if (typeof window === 'undefined') return DEFAULT_SETTINGS;
   try {
-    const raw = readStorageWithLegacyMigration(SETTINGS_STORAGE_KEY, LEGACY_SETTINGS_KEY);
+    const raw = readStorageWithLegacyMigration(SETTINGS_STORAGE_KEY, LEGACY_KEYS_SETTINGS);
     if (!raw) return DEFAULT_SETTINGS;
     const p = JSON.parse(raw) as Partial<PersistedSettings>;
     return {
@@ -217,11 +226,10 @@ function savePersistedSettings(next: PersistedSettings): void {
   }
 }
 
-// [OPTIMASI-15] Load/save validated custom compression presets from localStorage
 function loadCustomPresets(): CustomCompressionPreset[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = readStorageWithLegacyMigration(CUSTOM_PRESETS_STORAGE_KEY, LEGACY_CUSTOM_PRESETS_KEY);
+    const raw = readStorageWithLegacyMigration(CUSTOM_PRESETS_STORAGE_KEY, LEGACY_KEYS_PRESETS);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -251,11 +259,10 @@ function saveCustomPresetsToStorage(presets: CustomCompressionPreset[]): void {
   }
 }
 
-// [OPTIMASI-21] Persistent offline scheduled backup profiles
 function loadBackupProfiles(): ScheduledBackupProfile[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = readStorageWithLegacyMigration(BACKUP_PROFILES_STORAGE_KEY, LEGACY_BACKUP_PROFILES_KEY);
+    const raw = readStorageWithLegacyMigration(BACKUP_PROFILES_STORAGE_KEY, LEGACY_KEYS_BACKUPS);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -311,11 +318,38 @@ function extractPersisted(state: PersistedSettings): PersistedSettings {
   };
 }
 
+const DEFAULT_DEMO_TABS: ArchiveTabRecord[] = isTauriRuntime()
+  ? []
+  : [
+      {
+        id: 'tab-brand-assets',
+        path: 'demo://brand-assets.zip',
+        name: 'brand-assets.zip',
+        encrypted: false,
+        isDemo: true,
+      },
+      {
+        id: 'tab-invoices-2026',
+        path: 'demo://invoices-2026.7z',
+        name: 'invoices-2026.7z',
+        encrypted: true,
+        isDemo: true,
+      },
+    ];
+
 interface AppState extends PersistedSettings {
   activeNav: NavSection;
+  activeQuickAccess: QuickAccessKind | null;
+  archiveTabs: ArchiveTabRecord[];
+  activeArchiveTabId: string | null;
   isMaximized: boolean;
   runtimeMeta: AppRuntimeMeta;
   setActiveNav: (nav: NavSection) => void;
+  setActiveQuickAccess: (qa: QuickAccessKind | null) => void;
+  openArchiveTab: (tab: Omit<ArchiveTabRecord, 'id'> & { id?: string }) => void;
+  selectArchiveTab: (id: string) => void;
+  closeArchiveTab: (id: string) => void;
+  setArchiveTabEncrypted: (path: string, encrypted: boolean) => void;
   setTheme: (theme: ThemeMode) => void;
   setAccent: (accent: AccentPreset) => void;
   setDensity: (density: DensityMode) => void;
@@ -377,15 +411,79 @@ export const useAppStore = create<AppState>((set) => {
     ...initialSettings,
     customPresets: initialCustomPresets,
     backupProfiles: initialBackupProfiles,
-    activeNav: 'create',
+    activeNav: 'browse',
+    activeQuickAccess: null,
+    archiveTabs: DEFAULT_DEMO_TABS,
+    activeArchiveTabId: DEFAULT_DEMO_TABS[0]?.id ?? null,
     isMaximized: false,
     runtimeMeta: {
-      version: '1.6.0',
+      version: '1.7.0',
       platform: 'windows',
       arch: 'x86_64',
       threads: 8,
     },
-    setActiveNav: (activeNav) => set({ activeNav }),
+    setActiveNav: (activeNav) =>
+      set((state) => ({
+        activeNav,
+        activeQuickAccess: activeNav === 'browse' ? state.activeQuickAccess : null,
+      })),
+    setActiveQuickAccess: (activeQuickAccess) =>
+      set({
+        activeQuickAccess,
+        activeNav: 'browse',
+      }),
+    openArchiveTab: (tab) =>
+      set((state) => {
+        const existing = state.archiveTabs.find((t) => t.path === tab.path);
+        if (existing) {
+          return {
+            activeArchiveTabId: existing.id,
+            activeQuickAccess: null,
+            activeNav: 'browse',
+          };
+        }
+        const id = tab.id ?? `tab-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+        const nextTab: ArchiveTabRecord = {
+          id,
+          path: tab.path,
+          name: tab.name,
+          encrypted: tab.encrypted,
+          isDemo: tab.isDemo,
+        };
+        return {
+          archiveTabs: [...state.archiveTabs, nextTab],
+          activeArchiveTabId: id,
+          activeQuickAccess: null,
+          activeNav: 'browse',
+        };
+      }),
+    selectArchiveTab: (id) =>
+      set({
+        activeArchiveTabId: id,
+        activeQuickAccess: null,
+        activeNav: 'browse',
+      }),
+    closeArchiveTab: (id) =>
+      set((state) => {
+        const idx = state.archiveTabs.findIndex((t) => t.id === id);
+        if (idx < 0) return state;
+        const nextTabs = state.archiveTabs.filter((t) => t.id !== id);
+        let nextActive = state.activeArchiveTabId;
+        if (state.activeArchiveTabId === id) {
+          const neighbor = nextTabs[idx] ?? nextTabs[idx - 1] ?? null;
+          nextActive = neighbor?.id ?? null;
+        }
+        return {
+          archiveTabs: nextTabs,
+          activeArchiveTabId: nextActive,
+        };
+      }),
+    setArchiveTabEncrypted: (path, encrypted) =>
+      set((state) => ({
+        archiveTabs: state.archiveTabs.map((t) =>
+          t.path === path ? { ...t, encrypted } : t
+        ),
+      })),
     setTheme: (theme) => updatePersisted({ theme }),
     setAccent: (accent) => updatePersisted({ accent }),
     setDensity: (density) => updatePersisted({ density }),
@@ -413,7 +511,7 @@ export const useAppStore = create<AppState>((set) => {
       if (typeof window !== 'undefined') {
         try {
           window.localStorage.removeItem(SETTINGS_STORAGE_KEY);
-          window.localStorage.removeItem(LEGACY_SETTINGS_KEY);
+          for (const k of LEGACY_KEYS_SETTINGS) window.localStorage.removeItem(k);
         } catch {
           // Ignore storage removal errors
         }

@@ -99,7 +99,6 @@ export function DropZone({
               padding: '0 12px',
               borderRadius: 'var(--radius-sm)',
               backgroundColor: 'var(--bg-elevated)',
-              border: '1px solid var(--border-subtle)',
               boxShadow: 'var(--inset-specular)',
               color: 'var(--text-primary)',
               fontWeight: 'var(--font-medium)',

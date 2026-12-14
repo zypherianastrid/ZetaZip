@@ -69,6 +69,7 @@ def run_stage2_checks() -> None:
             assert page.locator("[data-testid='command-palette']").count() == 0
 
             # 1. CreateView custom controls (segmented, slider, switch, select, tag input)
+            page.get_by_test_id("toolbar-new-archive").click()
             page.get_by_test_id("create-format-zip").click()
             assert page.get_by_test_id("create-format-zip").get_attribute("aria-selected") == "true"
             assert page.locator("[data-testid='create-method']").count() == 0
@@ -93,33 +94,26 @@ def run_stage2_checks() -> None:
             assert "Cepat" in preset_sel.inner_text() or "Fast" in preset_sel.inner_text()
             assert_zero_forbidden_native(page)
 
-            # 2. BrowseView DataTable, TreeView, ContextMenu, and Modal focus trap
+            # 2. BrowseView DataTable, Tiles grid, and Modal focus trap
             page.get_by_test_id("sidebar-nav-browse").click()
-            page.evaluate(
-                """() => {
-                    const dz = document.querySelector('[data-testid="browse-dropzone"]');
-                    const dt = new DataTransfer();
-                    dt.items.add(new File(['zip'], 'stage2.zip', { type: 'application/zip' }));
-                    dz.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
-                }"""
-            )
             page.get_by_test_id("browse-table").wait_for(state="visible", timeout=3000)
-            page.get_by_test_id("browse-view-mode-tree").click()
-            page.get_by_test_id("browse-tree").wait_for(state="visible", timeout=2000)
+            page.get_by_test_id("browse-view-mode-tiles").click()
+            page.get_by_test_id("browse-tiles").wait_for(state="visible", timeout=2000)
             page.get_by_test_id("browse-view-mode-table").click()
             assert_zero_forbidden_native(page)
 
-            # 3. SettingsView theme logo switch & ConfirmDialog focus trap + no Showcase button
+            # 3. SettingsView ZetaZip brand assets & ConfirmDialog focus trap + no Showcase button
             page.get_by_test_id("sidebar-nav-settings").click()
             page.get_by_test_id("settings-view").wait_for(state="visible", timeout=2000)
             assert page.locator("[data-testid='open-showcase-btn']").count() == 0
 
-            logo_img = page.locator(".ap-titlebar-logo img")
-            assert "arcpress-icon.svg" in (logo_img.get_attribute("src") or "")
+            logo_img = page.locator(".zz-titlebar-brand img[src*='zetazip-logo.svg']")
+            assert logo_img.count() == 1
+            assert page.evaluate("document.querySelector('.zz-titlebar-brand img')?.naturalWidth > 0")
             page.get_by_test_id("preview-theme").get_by_text("Light", exact=True).click()
-            assert "arcpress-icon-light.svg" in (logo_img.get_attribute("src") or "")
+            assert page.evaluate("document.documentElement.dataset.theme") == "light"
             page.get_by_test_id("preview-theme").get_by_text("Dark", exact=True).click()
-            assert "arcpress-icon.svg" in (logo_img.get_attribute("src") or "")
+            assert page.evaluate("document.documentElement.dataset.theme") == "dark"
 
             page.get_by_test_id("settings-reset-btn").click()
             confirm = page.get_by_test_id("settings-reset-confirm")

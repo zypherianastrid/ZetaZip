@@ -1,4 +1,4 @@
-//! [OPTIMASI-18] Windows 11 Modern IExplorerCommand COM Shell Extension for ArcPress.
+//! Windows 11 Modern IExplorerCommand COM Shell Extension for ZetaZip.
 #![cfg(windows)]
 
 use std::ffi::c_void;
@@ -26,9 +26,9 @@ use windows_core::{implement, BOOL, GUID, HRESULT, PCWSTR, PWSTR, Ref};
 static DLL_REF_COUNT: AtomicUsize = AtomicUsize::new(0);
 static mut THIS_MODULE: HMODULE = HMODULE(std::ptr::null_mut());
 
-/// {7A9A14D9-7E31-4B52-9C01-A2C8E4B70101}
-pub const CLSID_ARCPRESS_EXPLORER_COMMAND: GUID =
-    GUID::from_u128(0x7A9A14D9_7E31_4B52_9C01_A2C8E4B70101);
+/// {8B4F2C10-9D42-4E61-A315-B4D9F2E80101}
+pub const CLSID_ZETAZIP_EXPLORER_COMMAND: GUID =
+    GUID::from_u128(0x8B4F2C10_9D42_4E61_A315_B4D9F2E80101);
 
 #[derive(Debug, Clone, Copy)]
 enum CommandKind {
@@ -48,7 +48,7 @@ enum CommandKind {
 impl CommandKind {
     fn title(self) -> &'static str {
         match self {
-            Self::Root => "ArcPress",
+            Self::Root => "ZetaZip",
             Self::OpenArchive => "Open archive",
             Self::ExtractHere => "Extract Here",
             Self::ExtractSmart => "Extract Here (Smart / Separate)",
@@ -78,7 +78,7 @@ impl CommandKind {
     }
 
     fn guid(self) -> GUID {
-        let base = 0x7A9A14D9_7E31_4B52_9C01_A2C8E4B70100u128;
+        let base = 0x8B4F2C10_9D42_4E61_A315_B4D9F2E80100u128;
         let offset = match self {
             Self::Root => 1,
             Self::OpenArchive => 2,
@@ -207,29 +207,29 @@ fn find_sibling_exe() -> Option<PathBuf> {
         return None;
     }
     let dll_path = PathBuf::from(String::from_utf16_lossy(&buf[..len]));
-    let exe_path = dll_path.parent()?.join("arcpress.exe");
+    let exe_path = dll_path.parent()?.join("zetazip.exe");
     Some(exe_path)
 }
 
 #[implement(IExplorerCommand)]
-struct ArcPressExplorerCommand {
+struct ZetaZipExplorerCommand {
     kind: CommandKind,
 }
 
-impl ArcPressExplorerCommand {
+impl ZetaZipExplorerCommand {
     fn new(kind: CommandKind) -> Self {
         DLL_REF_COUNT.fetch_add(1, Ordering::Relaxed);
         Self { kind }
     }
 }
 
-impl Drop for ArcPressExplorerCommand {
+impl Drop for ZetaZipExplorerCommand {
     fn drop(&mut self) {
         DLL_REF_COUNT.fetch_sub(1, Ordering::Relaxed);
     }
 }
 
-impl IExplorerCommand_Impl for ArcPressExplorerCommand_Impl {
+impl IExplorerCommand_Impl for ZetaZipExplorerCommand_Impl {
     fn GetTitle(&self, psiitemarray: Ref<'_, IShellItemArray>) -> windows_core::Result<PWSTR> {
         if let Some((count, _archive_count, first_path)) = analyze_selection(psiitemarray) {
             if let Some(ext) = self.kind.quick_ext() {
@@ -268,7 +268,7 @@ impl IExplorerCommand_Impl for ArcPressExplorerCommand_Impl {
     }
 
     fn GetIcon(&self, _psiitemarray: Ref<'_, IShellItemArray>) -> windows_core::Result<PWSTR> {
-        let exe = find_sibling_exe().unwrap_or_else(|| PathBuf::from("arcpress.exe"));
+        let exe = find_sibling_exe().unwrap_or_else(|| PathBuf::from("zetazip.exe"));
         let icon = format!("{},0", exe.to_string_lossy());
         unsafe { alloc_cotask_pwstr(&icon) }
     }
@@ -355,8 +355,10 @@ impl IExplorerCommand_Impl for ArcPressExplorerCommand_Impl {
 
         let mut wide_cmd: Vec<u16> = cmd_line.encode_utf16().collect();
         wide_cmd.push(0);
-        let mut si = STARTUPINFOW::default();
-        si.cb = std::mem::size_of::<STARTUPINFOW>() as u32;
+        let si = STARTUPINFOW {
+            cb: std::mem::size_of::<STARTUPINFOW>() as u32,
+            ..Default::default()
+        };
         let mut pi = PROCESS_INFORMATION::default();
 
         unsafe {
@@ -418,7 +420,7 @@ impl SubCommandEnum {
         ];
         let commands = kinds
             .into_iter()
-            .map(|k| ArcPressExplorerCommand::new(k).into())
+            .map(|k| ZetaZipExplorerCommand::new(k).into())
             .collect();
         Self {
             commands,
@@ -511,7 +513,7 @@ impl IClassFactory_Impl for ShellClassFactory_Impl {
         if riid.is_null() || ppvobject.is_null() {
             return Err(E_POINTER.into());
         }
-        let cmd: IExplorerCommand = ArcPressExplorerCommand::new(CommandKind::Root).into();
+        let cmd: IExplorerCommand = ZetaZipExplorerCommand::new(CommandKind::Root).into();
         unsafe { windows_core::Interface::query(&cmd, riid, ppvobject).ok() }
     }
 
@@ -521,7 +523,7 @@ impl IClassFactory_Impl for ShellClassFactory_Impl {
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn DllMain(
+unsafe extern "system" fn DllMain(
     hmodule: HMODULE,
     reason: u32,
     _reserved: *mut c_void,
@@ -533,7 +535,7 @@ pub unsafe extern "system" fn DllMain(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn DllGetClassObject(
+unsafe extern "system" fn DllGetClassObject(
     rclsid: *const GUID,
     riid: *const GUID,
     ppv: *mut *mut c_void,
@@ -542,7 +544,7 @@ pub unsafe extern "system" fn DllGetClassObject(
         return E_INVALIDARG;
     }
     *ppv = std::ptr::null_mut();
-    if *rclsid != CLSID_ARCPRESS_EXPLORER_COMMAND {
+    if *rclsid != CLSID_ZETAZIP_EXPLORER_COMMAND {
         return CLASS_E_CLASSNOTAVAILABLE;
     }
     let factory: IClassFactory = ShellClassFactory.into();
@@ -550,7 +552,7 @@ pub unsafe extern "system" fn DllGetClassObject(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn DllCanUnloadNow() -> HRESULT {
+extern "system" fn DllCanUnloadNow() -> HRESULT {
     if DLL_REF_COUNT.load(Ordering::Relaxed) == 0 {
         S_OK
     } else {

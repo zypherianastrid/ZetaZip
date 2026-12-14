@@ -77,29 +77,31 @@ def run_stage1_checks() -> None:
                     };
                 }"""
             )
-            assert tokens["bgApp"] == "#141415", f"Unexpected default dark --bg-app: {tokens['bgApp']}"
+            assert tokens["bgApp"] == "#18191d", f"Unexpected default dark --bg-app: {tokens['bgApp']}"
             assert tokens["accent"] != "", "Default --accent must be set"
             assert tokens["durationFast"] == "150ms", f"Unexpected --duration-fast: {tokens['durationFast']}"
             assert tokens["durationBase"] == "220ms", f"Unexpected --duration-base: {tokens['durationBase']}"
-            assert tokens["titlebarH"] == "36px", f"Unexpected --titlebar-height: {tokens['titlebarH']}"
+            assert tokens["titlebarH"] == "40px", f"Unexpected --titlebar-height: {tokens['titlebarH']}"
             assert tokens["easeOut"] != "", "--ease-out token must be set"
 
-            # 3. Custom TitleBar structure & visual parity
+            # 3. Custom TitleBar structure & ZetaZip tabs parity
             titlebar = page.get_by_test_id("custom-titlebar")
             assert titlebar.is_visible(), "Custom TitleBar not visible"
             tb_box = titlebar.bounding_box()
-            assert tb_box is not None and abs(tb_box["height"] - 36.0) <= 1.0, (
-                f"Expected TitleBar height ~36px, got {tb_box}"
+            assert tb_box is not None and abs(tb_box["height"] - 40.0) <= 1.0, (
+                f"Expected TitleBar height ~40px, got {tb_box}"
             )
-            assert titlebar.inner_text().strip() == "ArcPress", (
-                f"Expected only ArcPress in TitleBar without tab subtitle, got: {titlebar.inner_text()!r}"
+            assert "ZetaZip" in titlebar.inner_text(), (
+                f"Expected ZetaZip in TitleBar, got: {titlebar.inner_text()!r}"
             )
             assert page.locator("[data-testid='titlebar-command-trigger']").count() == 0
 
-            # Light/Dark logo switches cleanly with theme
-            logo_img = page.locator(".ap-titlebar-logo img")
+            # ZetaZip logo mark renders cleanly inside .zz-titlebar-brand
+            logo_img = page.locator(".zz-titlebar-brand img[src*='zetazip-logo.svg']")
             assert logo_img.count() == 1
-            assert "arcpress-icon.svg" in (logo_img.get_attribute("src") or "")
+            assert page.evaluate(
+                "document.querySelector('.zz-titlebar-brand img')?.naturalWidth > 0"
+            )
 
             # Window controls ARIA + keyboard accessibility
             for test_id in ["window-minimize", "window-maximize", "window-close"]:
@@ -128,73 +130,58 @@ def run_stage1_checks() -> None:
             page.keyboard.press("Control+k")
             assert page.locator("[data-testid='command-palette']").count() == 0
 
-            # 4. Sidebar 6 items, centered active pill indicator across ALL tabs & keyboard navigation
+            # 4. Sidebar opens in Browse mode cleanly matching ZetaZip, then Workspace nav appears outside Browse
             win_radius = page.evaluate(
-                "getComputedStyle(document.querySelector('.ap-window')).borderTopLeftRadius"
+                "getComputedStyle(document.querySelector('.zz-window')).borderTopLeftRadius"
             )
-            assert win_radius == "0px", f"Expected .ap-window borderTopLeftRadius == 0px, got {win_radius}"
+            assert win_radius == "0px", f"Expected .zz-window borderTopLeftRadius == 0px, got {win_radius}"
 
+            page.get_by_test_id("toolbar-new-archive").click()
             nav_items = page.locator("[data-testid^='sidebar-nav-']")
-            assert nav_items.count() == 6, f"Expected 6 sidebar nav items, got {nav_items.count()}"
-            for nav_id in ["create", "extract", "browse", "queue", "history", "settings"]:
+            assert nav_items.count() == 7, f"Expected 7 sidebar nav items in workspace mode, got {nav_items.count()}"
+            for nav_id in ["create", "extract", "queue", "history", "tools", "settings"]:
                 nav_el = page.get_by_test_id(f"sidebar-nav-{nav_id}")
                 nav_el.click()
-                page.wait_for_timeout(300)
-                align = page.evaluate(
+                page.wait_for_timeout(150)
+                is_active = page.evaluate(
                     """(id) => {
                         const nav = document.querySelector(`[data-testid="sidebar-nav-${id}"]`);
-                        const ind = document.querySelector('.ap-sidebar-indicator');
-                        const svg = nav.querySelector('svg');
-                        const span = nav.querySelector('span');
-                        const nr = nav.getBoundingClientRect();
-                        const ir = ind.getBoundingClientRect();
-                        const sr = svg.getBoundingClientRect();
-                        const tr = span.getBoundingClientRect();
-                        const indCenter = ir.top + ir.height / 2;
-                        return {
-                            indDiffY: Math.abs(ir.top - nr.top),
-                            indDiffH: Math.abs(ir.height - nr.height),
-                            svgCenterDiff: Math.abs((sr.top + sr.height / 2) - indCenter),
-                            textCenterDiff: Math.abs((tr.top + tr.height / 2) - indCenter),
-                        };
+                        return Boolean(nav && nav.classList.contains('on'));
                     }""",
                     nav_id,
                 )
-                assert align["indDiffY"] <= 0.5, f"{nav_id} indicator Y misaligned: {align}"
-                assert align["indDiffH"] <= 0.5, f"{nav_id} indicator H misaligned: {align}"
-                assert align["svgCenterDiff"] <= 1.5, f"{nav_id} icon not centered in active pill: {align}"
-                assert align["textCenterDiff"] <= 1.5, f"{nav_id} text not centered in active pill: {align}"
+                assert is_active, f"{nav_id} should have .zz-nav.on active class"
 
             browse_nav = page.get_by_test_id("sidebar-nav-browse")
             browse_nav.focus()
             page.keyboard.press("Space")
-            assert titlebar.inner_text().strip() == "ArcPress", (
-                f"TitleBar should remain clean without tab name, got: {titlebar.inner_text()!r}"
+            assert "ZetaZip" in titlebar.inner_text(), (
+                f"TitleBar should contain ZetaZip, got: {titlebar.inner_text()!r}"
             )
 
-            # 5. Theme, density, reduced-motion, and language controls on shell preview (Settings tab)
+            # 5. Theme, density, reduced-motion, and language controls on Settings tab
             page.get_by_test_id("sidebar-nav-settings").click()
             page.get_by_test_id("preview-theme-dark").click()
             assert page.evaluate("document.documentElement.dataset.theme") == "dark"
-            assert "arcpress-icon.svg" in (logo_img.get_attribute("src") or "")
+            assert logo_img.count() == 1
             dark_bg = page.evaluate(
                 "getComputedStyle(document.documentElement).getPropertyValue('--bg-app').trim().toLowerCase()"
             )
-            assert dark_bg == "#141415", f"Dark theme --bg-app mismatch: {dark_bg}"
+            assert dark_bg == "#18191d", f"Dark theme --bg-app mismatch: {dark_bg}"
             page.get_by_test_id("preview-theme-light").click()
             assert page.evaluate("document.documentElement.dataset.theme") == "light"
-            assert "arcpress-icon-light.svg" in (logo_img.get_attribute("src") or "")
+            assert logo_img.count() == 1
             light_bg = page.evaluate(
                 "getComputedStyle(document.documentElement).getPropertyValue('--bg-app').trim().toLowerCase()"
             )
-            assert light_bg == "#f6f7f9", f"Light theme --bg-app mismatch: {light_bg}"
+            assert light_bg == "#ffffff", f"Light theme --bg-app mismatch: {light_bg}"
 
             page.get_by_test_id("preview-density-compact").click()
             assert page.evaluate("document.documentElement.dataset.density") == "compact"
             compact_h = page.evaluate(
                 "getComputedStyle(document.documentElement).getPropertyValue('--titlebar-height').trim()"
             )
-            assert compact_h == "34px", f"Compact titlebar height mismatch: {compact_h}"
+            assert compact_h == "36px", f"Compact titlebar height mismatch: {compact_h}"
 
             page.get_by_test_id("preview-reduced-motion").click()
             assert page.evaluate("document.documentElement.dataset.reducedMotion") == "true"

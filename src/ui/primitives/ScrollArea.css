@@ -22,9 +22,9 @@
 
   .ap-scrollbar-track {
     position: absolute;
-    top: 4px;
-    right: 3px;
-    bottom: 4px;
+    top: 8px;
+    right: 6px;
+    bottom: 8px;
     width: 8px;
     border-radius: var(--radius-pill);
     z-index: var(--z-sticky);

@@ -1,4 +1,4 @@
-//! Reproducible baseline & post-optimization benchmark harness for ArcPress engines.
+//! Reproducible baseline & post-optimization benchmark harness for ZetaZip engines.
 //! Run with: `cargo run --release --example perf_bench --offline`
 
 use std::fs::{self, File};
@@ -7,12 +7,12 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
-use arcpress_lib::engine::{
+use zetazip_lib::engine::{
     engine_for_format, tools::compute_file_checksums, ArchiveFormatKind, CompressionMethod,
     ConflictPolicy, CreateArchiveOptions, ExtractArchiveOptions,
 };
-use arcpress_lib::jobs::{JobContext, JobKind};
-use arcpress_lib::security::SecurityLimits;
+use zetazip_lib::jobs::{JobContext, JobKind};
+use zetazip_lib::security::SecurityLimits;
 use tempfile::TempDir;
 
 fn mb_per_sec(bytes: u64, secs: f64) -> f64 {
@@ -37,7 +37,7 @@ fn generate_compressible_file(path: &Path, total_bytes: usize) {
             state ^= state << 17;
             seq += 1;
             let row = format!(
-                "{{\"seq\":{seq},\"service\":\"arcpress\",\"hash\":\"{:016x}\",\"msg\":\"structured log entry repeated payload {}\"}}\n",
+                "{{\"seq\":{seq},\"service\":\"zetazip\",\"hash\":\"{:016x}\",\"msg\":\"structured log entry repeated payload {}\"}}\n",
                 state,
                 seq % 64
             );
@@ -132,7 +132,7 @@ fn main() {
         }
     }
 
-    println!("=== ArcPress Engine Performance Benchmark ===");
+    println!("=== ZetaZip Engine Performance Benchmark ===");
     println!("Logical CPUs: {}", std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1));
 
     // 1. ZIP Deflate (32 MiB compressible)
@@ -295,6 +295,86 @@ fn main() {
         println!(
             "[8] 7-Alg Checksum 32MiB    | Elapsed: {:6.1} ms ({:7.1} MB/s) | blake3={}..",
             dt_h * 1000.0, mb_per_sec(cs.size_bytes, dt_h), &cs.blake3[..12]
+        );
+    }
+
+    // 9. Mixed Tree: 5,000 small WordPress-style files + large compressible & binary files
+    let mixed_dir = root.join("mixed_wp_tree");
+    for d in 0..50 {
+        let sub = mixed_dir.join(format!("wp-content/plugins/plugin_{d:02}"));
+        fs::create_dir_all(&sub).unwrap();
+        for f in 0..100 {
+            let ext = match f % 3 {
+                0 => "php",
+                1 => "js",
+                _ => "css",
+            };
+            let fp = sub.join(format!("module_{f:03}.{ext}"));
+            fs::write(fp, format!("<?php // WordPress plugin {d}/{f} repeated payload for mixed benchmark ?>\n")).unwrap();
+        }
+    }
+    let wp_uploads = mixed_dir.join("wp-content/uploads");
+    fs::create_dir_all(&wp_uploads).unwrap();
+    generate_compressible_file(&wp_uploads.join("dump_16m.sql"), 16 * 1024 * 1024);
+    generate_incompressible_file(&wp_uploads.join("media_8m.bin"), 8 * 1024 * 1024);
+
+    {
+        let out = root.join("mixed_5000.zip");
+        let ext = root.join("ext_mixed_zip");
+        let t0 = Instant::now();
+        let res = engine_for_format(ArchiveFormatKind::Zip)
+            .create(&create_opts(vec![mixed_dir.to_string_lossy().into_owned()], &out, ArchiveFormatKind::Zip, CompressionMethod::Deflate, 5), &noop_ctx(JobKind::Create))
+            .unwrap();
+        let dt_c = t0.elapsed().as_secs_f64();
+
+        let t1 = Instant::now();
+        let ext_res = engine_for_format(ArchiveFormatKind::Zip)
+            .extract(&extract_opts(&out, &ext), &noop_ctx(JobKind::Extract))
+            .unwrap();
+        let dt_e = t1.elapsed().as_secs_f64();
+        println!(
+            "[9] ZIP Mixed 5k+24MiB      | Create: {:6.1} ms ({} files) | Extract: {:6.1} ms ({} entries)",
+            dt_c * 1000.0, res.entries_written, dt_e * 1000.0, ext_res.entries_extracted
+        );
+    }
+
+    {
+        let out = root.join("mixed_5000_solid.7z");
+        let ext = root.join("ext_mixed_7z_solid");
+        let t0 = Instant::now();
+        let res = engine_for_format(ArchiveFormatKind::SevenZ)
+            .create(&create_opts(vec![mixed_dir.to_string_lossy().into_owned()], &out, ArchiveFormatKind::SevenZ, CompressionMethod::Lzma, 5), &noop_ctx(JobKind::Create))
+            .unwrap();
+        let dt_c = t0.elapsed().as_secs_f64();
+
+        let t1 = Instant::now();
+        let ext_res = engine_for_format(ArchiveFormatKind::SevenZ)
+            .extract(&extract_opts(&out, &ext), &noop_ctx(JobKind::Extract))
+            .unwrap();
+        let dt_e = t1.elapsed().as_secs_f64();
+        println!(
+            "[10] 7z Solid Mixed 5k+24MiB| Create: {:6.1} ms ({} files) | Extract: {:6.1} ms ({} entries)",
+            dt_c * 1000.0, res.entries_written, dt_e * 1000.0, ext_res.entries_extracted
+        );
+    }
+
+    {
+        let out = root.join("mixed_5000.tar.zst");
+        let ext = root.join("ext_mixed_tar_zst");
+        let t0 = Instant::now();
+        let res = engine_for_format(ArchiveFormatKind::TarZst)
+            .create(&create_opts(vec![mixed_dir.to_string_lossy().into_owned()], &out, ArchiveFormatKind::TarZst, CompressionMethod::Zstd, 3), &noop_ctx(JobKind::Create))
+            .unwrap();
+        let dt_c = t0.elapsed().as_secs_f64();
+
+        let t1 = Instant::now();
+        let ext_res = engine_for_format(ArchiveFormatKind::TarZst)
+            .extract(&extract_opts(&out, &ext), &noop_ctx(JobKind::Extract))
+            .unwrap();
+        let dt_e = t1.elapsed().as_secs_f64();
+        println!(
+            "[11] TAR.ZST Mixed 5k+24MiB | Create: {:6.1} ms ({} files) | Extract: {:6.1} ms ({} entries)",
+            dt_c * 1000.0, res.entries_written, dt_e * 1000.0, ext_res.entries_extracted
         );
     }
 }

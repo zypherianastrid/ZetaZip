@@ -14,11 +14,17 @@ export async function takeStartupAction(): Promise<StartupAction | null> {
   return invoke<StartupAction | null>('take_startup_action');
 }
 
+export interface QuickAccessDirs {
+  desktop: string | null;
+  downloads: string | null;
+  documents: string | null;
+}
+
 export async function subscribeSecondInstanceAction(
   onAction: (action: StartupAction) => void
 ): Promise<() => void> {
   if (!isTauriRuntime()) return () => {};
-  return listen<StartupAction>('arcpress://startup-action', (event) => {
+  return listen<StartupAction>('zetazip://startup-action', (event) => {
     onAction(event.payload);
   });
 }
@@ -86,6 +92,17 @@ export async function getWindowsAccentColor(): Promise<string> {
   } catch {
     return '#0EA5E9';
   }
+}
+
+export async function getQuickAccessDirs(): Promise<QuickAccessDirs> {
+  if (!isTauriRuntime()) {
+    return {
+      desktop: 'C:\\Users\\Demo\\Desktop',
+      downloads: 'C:\\Users\\Demo\\Downloads',
+      documents: 'C:\\Users\\Demo\\Documents',
+    };
+  }
+  return invoke<QuickAccessDirs>('get_quick_access_dirs');
 }
 
 export async function listLocalDirectory(dirPath?: string): Promise<LocalDirListing> {

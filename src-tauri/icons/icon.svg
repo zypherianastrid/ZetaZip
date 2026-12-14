@@ -1,58 +1,44 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Ikon Aplikasi ZetaZip">
   <defs>
-    <radialGradient id="bgGradLight" cx="256" cy="176" r="340" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" />
-      <stop offset="58%" stop-color="#F1F6FC" />
-      <stop offset="100%" stop-color="#E2EBF6" />
-    </radialGradient>
-
-    <linearGradient id="tileBorderLight" x1="256" y1="24" x2="256" y2="488" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#0EA5E9" stop-opacity="0.55" />
-      <stop offset="45%" stop-color="#3B82F6" stop-opacity="0.35" />
-      <stop offset="100%" stop-color="#1E3A8A" stop-opacity="0.24" />
-    </linearGradient>
-
-    <radialGradient id="coreHaloLight" cx="256" cy="264" r="110" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#10B981" stop-opacity="0.16" />
-      <stop offset="55%" stop-color="#0EA5E9" stop-opacity="0.06" />
-      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
-    </radialGradient>
-
-    <linearGradient id="archGradLight" x1="256" y1="108" x2="256" y2="372" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#06B6D4" />
-      <stop offset="52%" stop-color="#0284C7" />
-      <stop offset="100%" stop-color="#3730A3" />
-    </linearGradient>
-
-    <linearGradient id="chevronGradLight" x1="256" y1="220" x2="256" y2="308" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#0F172A" />
-      <stop offset="100%" stop-color="#1E3A8A" />
-    </linearGradient>
-
-    <linearGradient id="coreGradLight" x1="228" y1="264" x2="284" y2="264" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#059669" />
-      <stop offset="50%" stop-color="#10B981" />
-      <stop offset="100%" stop-color="#059669" />
-    </linearGradient>
-
-    <filter id="coreGlowLight" x="-40%" y="-80%" width="180%" height="260%">
-      <feGaussianBlur stdDeviation="4" result="blur" />
-      <feMerge>
-        <feMergeNode in="blur" />
-        <feMergeNode in="SourceGraphic" />
-      </feMerge>
-    </filter>
+    <mask id="zetazip-icon-mask">
+      <rect width="512" height="512" fill="#FFFFFF" />
+      
+      <rect x="233" y="276" width="26" height="21" rx="4" fill="#000000" />
+      <rect x="233" y="307" width="26" height="15" rx="4" fill="#000000" />
+      <rect x="233" y="332" width="26" height="15" rx="4" fill="#000000" />
+      <rect x="239" y="356" width="14" height="14" rx="4" fill="#000000" />
+      <path d="M 235,365 L 257,365 C 263,365 267,370 268,376 L 272,408 C 273,415 268,421 260,421 L 232,421 C 224,421 219,415 220,408 L 224,376 C 225,370 229,365 235,365 Z" fill="#000000" />
+      
+      <path d="M 239,386 L 253,386 C 256,386 258,388 258,391 L 260,404 C 260,407 258,409 255,409 L 237,409 C 234,409 232,407 232,404 L 234,391 C 234,388 236,386 239,386 Z" fill="#FFFFFF" />
+      
+      <path d="M 220,158 C 190,188 174,224 172,278 L 186,278 C 188,230 198,194 220,158 Z" fill="#000000" />
+      
+      <path d="M 304,148 C 332,196 340,254 328,302 C 321,326 310,342 294,354 C 330,342 354,316 360,278 C 365,232 344,184 304,148 Z" fill="#000000" />
+      
+      <path d="M 352,254 C 370,294 378,334 372,366 C 366,390 356,406 342,416 C 376,398 396,372 398,340 C 399,308 380,278 352,254 Z" fill="#000000" />
+    </mask>
   </defs>
 
-  <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#bgGradLight)" stroke="url(#tileBorderLight)" stroke-width="5" />
+  
+  <rect x="0" y="0" width="512" height="512" rx="116" fill="#524BE2" />
 
-  <circle cx="256" cy="264" r="110" fill="url(#coreHaloLight)" />
+  
+  <g transform="translate(-12, 12)">
+    <g fill="#FFFFFF" mask="url(#zetazip-icon-mask)">
+      
+      <path d="M 68,308 L 60,266 C 57,250 68,238 84,238 L 136,238 C 151,238 161,246 170,262 L 176,272 L 114,272 C 89,272 75,284 68,308 Z" />
+      
+      <path d="M 74,316 C 77,294 93,282 118,282 L 386,282 C 404,282 414,294 412,314 L 398,412 C 395,427 383,436 367,436 L 122,436 C 106,436 94,427 91,412 Z" />
+      
+      <path d="M 164,162 C 124,180 94,198 94,218 C 94,228 100,234 108,234 C 102,226 104,216 112,206 C 122,194 142,184 166,174 Z" />
+      
+      <path d="M 126,232 C 134,202 152,174 176,152 C 204,124 234,108 266,108 C 296,108 320,120 338,142 C 348,176 352,226 340,270 L 326,252 C 316,242 306,228 294,214 C 292,228 298,244 312,262 C 286,254 268,238 254,212 C 252,228 256,244 268,260 C 246,252 232,232 224,204 C 214,222 206,236 202,248 C 200,256 200,264 200,274 L 166,274 C 160,252 148,238 126,232 Z" />
+      
+      <path d="M 324,140 C 344,142 362,146 376,154 C 410,172 426,208 450,248 C 424,240 406,226 390,208 C 420,248 448,274 470,304 C 484,324 480,354 454,372 C 462,354 458,336 444,320 C 446,340 438,356 422,366 C 428,348 424,328 410,306 L 398,358 L 336,274 Z" />
+    </g>
 
-  <path d="M 155.6 364.4 A 142 142 0 1 1 356.4 364.4" stroke="url(#archGradLight)" stroke-width="28" stroke-linecap="butt" />
-
-  <path d="M 164 226 L 202 264 L 164 302" stroke="url(#chevronGradLight)" stroke-width="18" stroke-linecap="butt" stroke-linejoin="miter" />
-
-  <path d="M 348 226 L 310 264 L 348 302" stroke="url(#chevronGradLight)" stroke-width="18" stroke-linecap="butt" stroke-linejoin="miter" />
-
-  <rect x="228" y="253" width="56" height="22" rx="11" fill="url(#coreGradLight)" filter="url(#coreGlowLight)" />
+    
+    <path d="M 336,132 C 320,112 328,82 362,56 C 368,88 362,118 336,132 Z" fill="#FFFFFF" />
+    <path d="M 354,134 C 378,110 416,106 454,114 C 432,142 396,152 354,134 Z" fill="#FFFFFF" />
+  </g>
 </svg>

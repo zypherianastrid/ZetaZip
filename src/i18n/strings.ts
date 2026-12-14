@@ -9,14 +9,22 @@ export interface TranslationDict {
     maximize: string;
     restore: string;
     close: string;
+    openArchive: string;
   };
   nav: {
     landmarkLabel: string;
+    archiveSection: string;
+    quickAccessSection: string;
+    workspaceSection: string;
+    desktop: string;
+    downloads: string;
+    documents: string;
     create: string;
     extract: string;
     browse: string;
     queue: string;
     history: string;
+    tools: string;
     settings: string;
   };
   statusbar: {
@@ -103,20 +111,38 @@ export interface TranslationDict {
     pickArchive: string;
     emptyTitle: string;
     emptyDesc: string;
+    newArchiveBtn: string;
     addBtn: string;
+    extractToBtn: string;
     testBtn: string;
+    deleteBtn: string;
     extractSelectedBtn: string;
     searchPlaceholder: string;
-    viewTable: string;
+    viewDetails: string;
+    viewTiles: string;
     viewTree: string;
+    filterAll: string;
+    filterImages: string;
+    filterVectors: string;
+    filterDocuments: string;
     detailTitle: string;
     previewPlaceholder: string;
     previewUnavailable: string;
+    metaPath: string;
+    metaModified: string;
+    metaSizeToPacked: string;
     metaOriginal: string;
     metaCompressed: string;
     metaMethod: string;
     metaCrc: string;
     metaEncrypted: string;
+    spaceSaved: string;
+    smallerThanUnpacked: string;
+    packedLabel: string;
+    notEncrypted: string;
+    encryptedLabel: string;
+    addPassword: string;
+    changePassword: string;
     yes: string;
     no: string;
     renameTitle: string;
@@ -125,8 +151,6 @@ export interface TranslationDict {
     deleteDesc: string;
   };
   shell: {
-    stage1BannerTitle: string;
-    stage1BannerDesc: string;
     themeLabel: string;
     densityLabel: string;
     motionLabel: string;
@@ -195,21 +219,29 @@ export interface TranslationDict {
 
 const id: TranslationDict = {
   app: {
-    name: 'ArcPress',
+    name: 'ZetaZip',
   },
   titlebar: {
     minimize: 'Perkecil jendela',
     maximize: 'Perbesar jendela',
     restore: 'Kembalikan ukuran jendela',
     close: 'Tutup aplikasi',
+    openArchive: 'Buka arsip lain',
   },
   nav: {
     landmarkLabel: 'Navigasi utama',
-    create: 'Buat arsip',
+    archiveSection: 'Arsip',
+    quickAccessSection: 'Akses cepat',
+    workspaceSection: 'Ruang kerja',
+    desktop: 'Desktop',
+    downloads: 'Unduhan',
+    documents: 'Dokumen',
+    create: 'Arsip baru',
     extract: 'Ekstrak',
     browse: 'Jelajah',
     queue: 'Antrian',
     history: 'Riwayat',
+    tools: 'Alat',
     settings: 'Pengaturan',
   },
   statusbar: {
@@ -263,7 +295,7 @@ const id: TranslationDict = {
     dropLabel: 'Seret file arsip ke sini',
     pickArchive: 'Pilih arsip',
     emptyTitle: 'Pilih arsip untuk diekstrak',
-    emptyDesc: 'Seret file .zip, .tar.*, .gz, .zst, atau .lz4 ke sini — folder tujuan akan diisi otomatis.',
+    emptyDesc: 'Seret file .zip, .7z, .rar, .tar.*, .gz, .zst, atau .lz4 ke sini.',
     modeLabel: 'Tujuan ekstrak',
     modeArchiveFolder: 'Ke folder arsip',
     modeHere: 'Ekstrak di sini',
@@ -282,7 +314,7 @@ const id: TranslationDict = {
     openFolderAfterExtract: 'Buka folder tujuan setelah selesai',
     executableWarningTitle: 'Arsip berisi program atau skrip eksekusi',
     executableWarningDesc:
-      'File .exe/.bat/.ps1 di dalam arsip akan ditandai Mark-of-the-Web (Zone.Identifier) bila berasal dari internet. Pastikan Anda mempercayai sumber arsip sebelum menjalankannya.',
+      'File .exe/.bat/.ps1 di dalam arsip akan ditandai Mark-of-the-Web (Zone.Identifier) bila berasal dari internet.',
     executableBadge: 'Eksekusi',
     startButton: 'Ekstrak sekarang',
     doneTitle: 'Ekstrak selesai',
@@ -297,21 +329,39 @@ const id: TranslationDict = {
     dropLabel: 'Seret arsip ke sini untuk menjelajah isinya',
     pickArchive: 'Pilih arsip',
     emptyTitle: 'Belum ada arsip dibuka',
-    emptyDesc: 'Seret file ZIP atau TAR.* ke sini untuk melihat isi, pratinjau cepat, dan mengedit entri.',
-    addBtn: 'Tambah',
-    testBtn: 'Uji integritas',
+    emptyDesc: 'Seret file ZIP, 7Z, RAR, ISO, atau TAR.* ke sini untuk menjelajah dan mengedit entri.',
+    newArchiveBtn: 'Arsip baru',
+    addBtn: 'Tambah file',
+    extractToBtn: 'Ekstrak ke…',
+    testBtn: 'Uji',
+    deleteBtn: 'Hapus',
     extractSelectedBtn: 'Ekstrak terpilih',
-    searchPlaceholder: 'Cari berkas',
-    viewTable: 'Tabel',
+    searchPlaceholder: 'Cari',
+    viewDetails: 'Tampilan detail',
+    viewTiles: 'Tampilan ubin',
     viewTree: 'Pohon',
-    detailTitle: 'Detail & Pratinjau',
+    filterAll: 'Semua',
+    filterImages: 'Gambar',
+    filterVectors: 'Vektor',
+    filterDocuments: 'Dokumen',
+    detailTitle: 'Inspektur',
     previewPlaceholder: 'Pilih berkas untuk melihat pratinjau',
     previewUnavailable: 'Pratinjau tidak tersedia untuk berkas biner ini.',
+    metaPath: 'Path',
+    metaModified: 'Diubah',
+    metaSizeToPacked: 'Ukuran terkompresi',
     metaOriginal: 'Ukuran asli',
     metaCompressed: 'Terkompresi',
     metaMethod: 'Metode',
-    metaCrc: 'CRC32',
+    metaCrc: 'CRC-32',
     metaEncrypted: 'Terenkripsi',
+    spaceSaved: 'Ruang dihemat',
+    smallerThanUnpacked: 'lebih kecil dari asli',
+    packedLabel: 'terkompresi',
+    notEncrypted: 'Tidak terenkripsi',
+    encryptedLabel: 'Terenkripsi (AES-256)',
+    addPassword: 'Tambah sandi',
+    changePassword: 'Ubah sandi',
     yes: 'Ya',
     no: 'Tidak',
     renameTitle: 'Ganti nama entri',
@@ -320,9 +370,6 @@ const id: TranslationDict = {
     deleteDesc: 'Entri terpilih akan dihapus secara permanen dari arsip.',
   },
   shell: {
-    stage1BannerTitle: 'Fondasi ArcPress siap',
-    stage1BannerDesc:
-      'Struktur proyek Tauri v2, design tokens, motion tokens, dan custom titlebar sudah aktif.',
     themeLabel: 'Tema',
     densityLabel: 'Kerapatan',
     motionLabel: 'Animasi',
@@ -330,7 +377,7 @@ const id: TranslationDict = {
   },
   settings: {
     title: 'Pengaturan',
-    subtitle: 'Tampilan, default kompresi & ekstrak, konfirmasi, dan integrasi Windows',
+    subtitle: 'Tampilan, default kompresi & ekstrak, akselerasi GPU, dan integrasi Windows',
     appearanceTitle: 'Tampilan & Aksesibilitas',
     accentLabel: 'Warna aksen',
     reducedMotionToggle: 'Kurangi animasi (aksesibilitas)',
@@ -345,9 +392,9 @@ const id: TranslationDict = {
     confirmClearHistoryLabel: 'Konfirmasi sebelum membersihkan riwayat',
     systemTitle: 'Integrasi Sistem & Explorer',
     explorerMenuLabel: 'Menu klik kanan Windows Explorer',
-    explorerMenuDesc: 'Tambahkan pintasan Buka & Kompres ArcPress pada menu konteks Explorer (HKCU).',
+    explorerMenuDesc: 'Tambahkan pintasan Buka & Kompres ZetaZip pada menu konteks Explorer (HKCU).',
     fileAssocLabel: 'Asosiasi format arsip (.zip, .7z, .rar, .iso, .tar.*)',
-    fileAssocDesc: 'Daftarkan ArcPress pada Open With / aplikasi arsip Windows untuk ekstensi arsip.',
+    fileAssocDesc: 'Daftarkan ZetaZip pada Open With / aplikasi arsip Windows untuk ekstensi arsip.',
     resetTitle: 'Pemulihan Pengaturan',
     resetButton: 'Reset ke default',
     resetConfirmTitle: 'Reset semua pengaturan ke default?',
@@ -392,21 +439,29 @@ const id: TranslationDict = {
 
 const en: TranslationDict = {
   app: {
-    name: 'ArcPress',
+    name: 'ZetaZip',
   },
   titlebar: {
-    minimize: 'Minimize window',
-    maximize: 'Maximize window',
-    restore: 'Restore window',
-    close: 'Close application',
+    minimize: 'Minimize',
+    maximize: 'Maximize',
+    restore: 'Restore',
+    close: 'Close',
+    openArchive: 'Open another archive',
   },
   nav: {
     landmarkLabel: 'Primary navigation',
-    create: 'Create archive',
+    archiveSection: 'Archive',
+    quickAccessSection: 'Quick access',
+    workspaceSection: 'Workspace',
+    desktop: 'Desktop',
+    downloads: 'Downloads',
+    documents: 'Documents',
+    create: 'New archive',
     extract: 'Extract',
     browse: 'Browse',
     queue: 'Queue',
     history: 'History',
+    tools: 'Tools',
     settings: 'Settings',
   },
   statusbar: {
@@ -460,7 +515,7 @@ const en: TranslationDict = {
     dropLabel: 'Drop an archive file here',
     pickArchive: 'Choose archive',
     emptyTitle: 'Select an archive to extract',
-    emptyDesc: 'Drop a .zip, .tar.*, .gz, .zst, or .lz4 file here — destination fills automatically.',
+    emptyDesc: 'Drop a .zip, .7z, .rar, .tar.*, .gz, .zst, or .lz4 file here — destination fills automatically.',
     modeLabel: 'Extract destination',
     modeArchiveFolder: 'Into archive folder',
     modeHere: 'Extract here',
@@ -494,21 +549,39 @@ const en: TranslationDict = {
     dropLabel: 'Drop an archive here to browse its contents',
     pickArchive: 'Choose archive',
     emptyTitle: 'No archive opened',
-    emptyDesc: 'Drag a ZIP or TAR.* archive here to inspect contents, quick-preview, and edit entries.',
-    addBtn: 'Add',
-    testBtn: 'Test integrity',
+    emptyDesc: 'Drag a ZIP, 7Z, RAR, ISO, or TAR.* archive here to inspect contents, quick-preview, and edit entries.',
+    newArchiveBtn: 'New archive',
+    addBtn: 'Add files',
+    extractToBtn: 'Extract to…',
+    testBtn: 'Test',
+    deleteBtn: 'Delete',
     extractSelectedBtn: 'Extract selected',
-    searchPlaceholder: 'Search files',
-    viewTable: 'Table',
+    searchPlaceholder: 'Search',
+    viewDetails: 'Details view',
+    viewTiles: 'Tiles view',
     viewTree: 'Tree',
-    detailTitle: 'Details & Preview',
+    filterAll: 'All',
+    filterImages: 'Images',
+    filterVectors: 'Vectors',
+    filterDocuments: 'Documents',
+    detailTitle: 'Inspector',
     previewPlaceholder: 'Select a file to preview',
     previewUnavailable: 'Preview is not available for this binary file.',
+    metaPath: 'Path',
+    metaModified: 'Modified',
+    metaSizeToPacked: 'Size to packed',
     metaOriginal: 'Original size',
     metaCompressed: 'Compressed',
     metaMethod: 'Method',
-    metaCrc: 'CRC32',
+    metaCrc: 'CRC-32',
     metaEncrypted: 'Encrypted',
+    spaceSaved: 'Space saved',
+    smallerThanUnpacked: 'smaller than unpacked',
+    packedLabel: 'packed',
+    notEncrypted: 'Not encrypted',
+    encryptedLabel: 'Encrypted (AES-256)',
+    addPassword: 'Add password',
+    changePassword: 'Change password',
     yes: 'Yes',
     no: 'No',
     renameTitle: 'Rename entry',
@@ -517,9 +590,6 @@ const en: TranslationDict = {
     deleteDesc: 'The selected entry will be permanently removed from the archive.',
   },
   shell: {
-    stage1BannerTitle: 'ArcPress foundation ready',
-    stage1BannerDesc:
-      'Tauri v2 project structure, design tokens, motion tokens, and custom titlebar are active.',
     themeLabel: 'Theme',
     densityLabel: 'Density',
     motionLabel: 'Motion',
@@ -527,7 +597,7 @@ const en: TranslationDict = {
   },
   settings: {
     title: 'Settings',
-    subtitle: 'Appearance, compression & extraction defaults, confirmations, and Windows integration',
+    subtitle: 'Appearance, compression & extraction defaults, GPU acceleration, and Windows integration',
     appearanceTitle: 'Appearance & Accessibility',
     accentLabel: 'Accent color',
     reducedMotionToggle: 'Reduce animations (accessibility)',
@@ -542,9 +612,9 @@ const en: TranslationDict = {
     confirmClearHistoryLabel: 'Confirm before clearing job history',
     systemTitle: 'System & Explorer Integration',
     explorerMenuLabel: 'Windows Explorer right-click menu',
-    explorerMenuDesc: 'Add Open & Compress ArcPress actions to Explorer context menus (HKCU, no admin required).',
+    explorerMenuDesc: 'Add Open & Compress ZetaZip actions to Explorer context menus (HKCU, no admin required).',
     fileAssocLabel: 'Archive file associations (.zip, .7z, .rar, .iso, .tar.*)',
-    fileAssocDesc: 'Register ArcPress for supported archive formats via HKCU OpenWithProgids.',
+    fileAssocDesc: 'Register ZetaZip for supported archive formats via HKCU OpenWithProgids.',
     resetTitle: 'Reset Preferences',
     resetButton: 'Reset to defaults',
     resetConfirmTitle: 'Reset all settings to defaults?',

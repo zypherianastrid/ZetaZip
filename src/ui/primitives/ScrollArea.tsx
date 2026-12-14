@@ -45,7 +45,7 @@ export function ScrollArea({
       return;
     }
     setHasOverflow(true);
-    const trackH = Math.max(24, clientHeight - 8);
+    const trackH = Math.max(24, clientHeight - 16);
     const calculatedH = Math.max(24, Math.round((clientHeight / scrollHeight) * trackH));
     const maxScroll = scrollHeight - clientHeight;
     const maxThumbTop = trackH - calculatedH;

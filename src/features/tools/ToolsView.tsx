@@ -97,12 +97,12 @@ export function ToolsView({
 
   // [OPTIMASI-20] Ed25519 Archive Signing & Dual-Cipher Cascade Vault state
   const [edTargetFile, setEdTargetFile] = useState('D:\\Arsip\\proyek-desain.7z');
-  const [edSigPath, setEdSigPath] = useState('D:\\Arsip\\proyek-desain.7z.apsig');
+  const [edSigPath, setEdSigPath] = useState('D:\\Arsip\\proyek-desain.7z.zzsig');
   const [edPublicKeyHex, setEdPublicKeyHex] = useState('');
   const [edSecretKeyHex, setEdSecretKeyHex] = useState('');
   const [edStatus, setEdStatus] = useState<{ valid: boolean; text: string } | null>(null);
   const [vaultInputPath, setVaultInputPath] = useState('D:\\Arsip\\proyek-desain.7z');
-  const [vaultPassword, setVaultPassword] = useState('ArcPressVault#2026');
+  const [vaultPassword, setVaultPassword] = useState('ZetaZipVault#2026');
   const [cascadeStatus, setCascadeStatus] = useState('');
 
   const runChecksum = async () => {
@@ -317,8 +317,8 @@ export function ToolsView({
   const handleSignEd25519 = async () => {
     if (!edTargetFile.trim() || !edSecretKeyHex.trim()) return;
     if (!isTauriRuntime()) {
-      setEdSigPath(`${edTargetFile}.apsig`);
-      setEdStatus({ valid: true, text: `Signed -> ${edTargetFile}.apsig` });
+      setEdSigPath(`${edTargetFile}.zzsig`);
+      setEdStatus({ valid: true, text: `Signed -> ${edTargetFile}.zzsig` });
       return;
     }
     try {
@@ -349,7 +349,7 @@ export function ToolsView({
 
   const handleCascadeEncrypt = async () => {
     if (!vaultInputPath.trim() || !vaultPassword.trim()) return;
-    const out = `${vaultInputPath}.apvault`;
+    const out = `${vaultInputPath}.zzvault`;
     if (!isTauriRuntime()) {
       setCascadeStatus(`Cascade AES-256-GCM + BLAKE3 → ${out}`);
       return;
@@ -366,8 +366,11 @@ export function ToolsView({
 
   const handleCascadeDecrypt = async () => {
     if (!vaultInputPath.trim() || !vaultPassword.trim()) return;
-    const vaultFile = vaultInputPath.endsWith('.apvault') ? vaultInputPath : `${vaultInputPath}.apvault`;
-    const outFile = vaultFile.replace(/\.apvault$/i, '.restored');
+    const vaultFile =
+      vaultInputPath.endsWith('.zzvault') || vaultInputPath.endsWith('.apvault')
+        ? vaultInputPath
+        : `${vaultInputPath}.zzvault`;
+    const outFile = vaultFile.replace(/\.(zzvault|apvault)$/i, '.restored');
     if (!isTauriRuntime()) {
       setCascadeStatus(`Decrypted Cascade Vault → ${outFile}`);
       return;
@@ -383,8 +386,18 @@ export function ToolsView({
   };
 
   return (
-    <Stack gap="16px" flex={1} style={{ minHeight: 0 }} data-testid="tools-view">
-      <Stack direction="row" align="center" justify="space-between" gap="12px">
+    <Stack gap="0" flex={1} style={{ minHeight: 0 }} data-testid="tools-view">
+      <Stack
+        direction="row"
+        align="center"
+        justify="space-between"
+        gap="12px"
+        style={{
+          padding: '18px 24px 14px',
+          borderBottom: '0.5px solid var(--zz-hair)',
+          flex: 'none',
+        }}
+      >
         <Stack gap="4px">
           <Text as="h1" variant="h1">
             {t.tools.title}
@@ -396,6 +409,7 @@ export function ToolsView({
         </Button>
       </Stack>
 
+      <Box style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', padding: '12px 24px 20px' }}>
       <Tabs
         value={tab}
         onChange={setTab}
@@ -467,8 +481,7 @@ export function ToolsView({
                       data-testid="tools-checksum-result"
                       style={{
                         marginTop: '6px',
-                        backgroundColor: 'var(--bg-dim)',
-                        border: '1px solid var(--border-subtle)',
+                        backgroundColor: 'var(--zz-search-bg)',
                         borderRadius: 'var(--radius-md)',
                         overflow: 'hidden',
                       }}
@@ -480,7 +493,6 @@ export function ToolsView({
                         style={{
                           padding: '10px 14px',
                           backgroundColor: 'var(--bg-elevated)',
-                          borderBottom: '1px solid var(--border-subtle)',
                         }}
                       >
                         <Text variant="mono" weight="semibold">
@@ -786,7 +798,7 @@ export function ToolsView({
                       <Stack direction="row" align="center" gap="8px">
                         <Icon name="key" size={16} style={{ color: 'var(--accent)' }} />
                         <Text variant="title">
-                          {locale === 'en' ? 'Ed25519 Digital Signature (.apsig)' : 'Tanda Tangan Digital Ed25519 (.apsig)'}
+                          {locale === 'en' ? 'Ed25519 Digital Signature (.zzsig)' : 'Tanda Tangan Digital Ed25519 (.zzsig)'}
                         </Text>
                       </Stack>
                       {edStatus ? (
@@ -829,7 +841,7 @@ export function ToolsView({
                       </Button>
                     </Stack>
                     <TextField
-                      label={locale === 'en' ? 'Signature file (.apsig)' : 'File tanda tangan (.apsig)'}
+                      label={locale === 'en' ? 'Signature file (.zzsig)' : 'File tanda tangan (.zzsig)'}
                       value={edSigPath}
                       onChange={setEdSigPath}
                     />
@@ -841,7 +853,7 @@ export function ToolsView({
                         {locale === 'en' ? 'Sign Archive' : 'Tandatangani Arsip'}
                       </Button>
                       <Button size="sm" icon="checklist" onClick={() => void handleVerifyEd25519()} data-testid="tools-ed25519-verify-btn">
-                        {locale === 'en' ? 'Verify .apsig' : 'Verifikasi .apsig'}
+                        {locale === 'en' ? 'Verify .zzsig' : 'Verifikasi .zzsig'}
                       </Button>
                     </Stack>
                   </Stack>
@@ -863,7 +875,7 @@ export function ToolsView({
                       ) : null}
                     </Stack>
                     <PathField
-                      label={locale === 'en' ? 'File or .apvault path' : 'File atau brankas .apvault'}
+                      label={locale === 'en' ? 'File or .zzvault path' : 'File atau brankas .zzvault'}
                       value={vaultInputPath}
                       onChange={setVaultInputPath}
                       onBrowse={() => void pickFilesDialog({ multiple: false }).then((p) => p[0] && setVaultInputPath(p[0]))}
@@ -876,10 +888,10 @@ export function ToolsView({
                     />
                     <Stack direction="row" gap="8px">
                       <Button size="sm" variant="primary" icon="lock" onClick={() => void handleCascadeEncrypt()} data-testid="tools-cascade-encrypt-btn">
-                        {locale === 'en' ? 'Lock into .apvault' : 'Enkripsi ke .apvault'}
+                        {locale === 'en' ? 'Lock into .zzvault' : 'Enkripsi ke .zzvault'}
                       </Button>
                       <Button size="sm" icon="key" onClick={() => void handleCascadeDecrypt()} data-testid="tools-cascade-decrypt-btn">
-                        {locale === 'en' ? 'Unlock .apvault' : 'Buka .apvault'}
+                        {locale === 'en' ? 'Unlock .zzvault' : 'Buka .zzvault'}
                       </Button>
                     </Stack>
                   </Stack>
@@ -889,6 +901,7 @@ export function ToolsView({
           },
         ]}
       />
+      </Box>
     </Stack>
   );
 }

@@ -419,7 +419,7 @@ pub fn engine_for_format(kind: ArchiveFormatKind) -> Box<dyn ArchiveFormat> {
     }
 }
 
-/// Samples input sources using Zstd/Deflate heuristic to estimate compressed output size.
+/// Samples input sources using Zstd/Deflate heuristic without allocating or scanning massive 50k+ trees endlessly.
 pub fn estimate_archive_size(
     sources: &[String],
     format: ArchiveFormatKind,
@@ -429,16 +429,86 @@ pub fn estimate_archive_size(
     ignore_hidden: bool,
 ) -> Result<EstimateResult, ArchiveError> {
     use std::io::{Read, Write};
+    use std::time::Instant;
 
-    let (items, total_input) = io_helpers::collect_source_files(
-        sources,
-        include_patterns,
-        exclude_patterns,
-        ignore_hidden,
-    )?;
+    if sources.is_empty() {
+        return Err(ArchiveError::InvalidPath("No source files provided".into()));
+    }
 
-    let file_items: Vec<_> = items.iter().filter(|i| !i.is_dir).collect();
-    let file_count = file_items.len();
+    let deadline = Instant::now() + std::time::Duration::from_millis(650);
+    let max_entries_scan: usize = 25_000;
+    let has_filters =
+        !include_patterns.is_empty() || !exclude_patterns.is_empty() || ignore_hidden;
+
+    // Fast allocation-light walk for size + up to 32 sample file paths
+    let mut file_count = 0usize;
+    let mut total_input = 0u64;
+    let mut sample_paths: Vec<PathBuf> = Vec::with_capacity(32);
+
+    if has_filters {
+        // When glob filters are present, reuse collect_source_files cleanly
+        let (items, total) = io_helpers::collect_source_files(
+            sources,
+            include_patterns,
+            exclude_patterns,
+            ignore_hidden,
+        )?;
+        for item in items {
+            if !item.is_dir {
+                file_count += 1;
+                if sample_paths.len() < 32 && item.size > 0 {
+                    sample_paths.push(item.abs_path);
+                }
+            }
+        }
+        total_input = total;
+    } else {
+        'walk_sources: for raw_src in sources {
+            let src_path = Path::new(raw_src);
+            let Ok(meta) = std::fs::symlink_metadata(src_path) else {
+                return Err(ArchiveError::InvalidPath(format!(
+                    "Source path not found: {raw_src}"
+                )));
+            };
+            if meta.file_type().is_symlink() {
+                continue;
+            }
+            if meta.is_file() {
+                file_count += 1;
+                let sz = meta.len();
+                total_input = total_input.saturating_add(sz);
+                if sample_paths.len() < 32 && sz > 0 {
+                    sample_paths.push(src_path.to_path_buf());
+                }
+                continue;
+            }
+            let mut visited = 0usize;
+            for entry in walkdir::WalkDir::new(src_path)
+                .follow_links(false)
+                .into_iter()
+                .filter_map(Result::ok)
+            {
+                visited += 1;
+                if (visited & 0x3FF) == 0
+                    && (visited >= max_entries_scan || Instant::now() >= deadline)
+                {
+                    break 'walk_sources;
+                }
+                if entry.file_type().is_symlink() || entry.file_type().is_dir() {
+                    continue;
+                }
+                if let Ok(m) = entry.metadata() {
+                    let sz = m.len();
+                    file_count += 1;
+                    total_input = total_input.saturating_add(sz);
+                    if sample_paths.len() < 32 && sz > 0 {
+                        sample_paths.push(entry.into_path());
+                    }
+                }
+            }
+        }
+    }
+
     if total_input == 0 {
         return Ok(EstimateResult {
             file_count,
@@ -462,16 +532,14 @@ pub fn estimate_archive_size(
         });
     }
 
-    // Sample up to 512 KiB across collected files (reading headers in parallel with rayon)
+    // Sample up to 512 KiB across collected sample files (reading headers in parallel with rayon)
     use rayon::prelude::*;
     let sample_cap = 512 * 1024usize;
-    let per_file_cap = (sample_cap / file_items.len().max(1)).clamp(4096, 65536);
-    // [OPTIMASI-07] Buffered file read during size sampling
-    let chunks: Vec<Vec<u8>> = file_items
+    let per_file_cap = (sample_cap / sample_paths.len().max(1)).clamp(4096, 65536);
+    let chunks: Vec<Vec<u8>> = sample_paths
         .par_iter()
-        .take(32)
-        .filter_map(|item| {
-            let f = std::fs::File::open(&item.abs_path).ok()?;
+        .filter_map(|p| {
+            let f = std::fs::File::open(p).ok()?;
             let mut reader = std::io::BufReader::new(f);
             let mut local = Vec::with_capacity(per_file_cap);
             let _ = std::io::Read::by_ref(&mut reader)

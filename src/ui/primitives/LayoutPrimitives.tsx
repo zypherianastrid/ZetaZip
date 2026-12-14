@@ -103,10 +103,9 @@ export function Avatar({ name, size = 32, tone = 'accent', className }: AvatarPr
       style={{
         width: size,
         height: size,
-        borderRadius: 'var(--radius-pill)',
+        borderRadius: 'var(--radius-md)',
         backgroundColor: bgMap[tone],
         color: fgMap[tone],
-        border: '1px solid var(--border-control)',
         display: 'inline-flex',
         alignItems: 'center',
         justifyContent: 'center',

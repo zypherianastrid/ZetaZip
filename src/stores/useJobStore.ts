@@ -22,7 +22,8 @@ export interface HistoryEntry {
   finishedAt: number;
 }
 
-const HISTORY_STORAGE_KEY = 'arcpress.history.v1';
+const HISTORY_STORAGE_KEY = 'zetazip.history.v1';
+const LEGACY_ARCPRESS_HISTORY_KEY = 'arcpress.history.v1';
 const LEGACY_HISTORY_STORAGE_KEY = 'archivepeak.history.v1';
 const MAX_ACTIVE_QUEUE_RECORDS = 120;
 
@@ -31,7 +32,9 @@ function loadPersistedHistory(): HistoryEntry[] {
     if (typeof window === 'undefined' || !window.localStorage) return [];
     let raw = window.localStorage.getItem(HISTORY_STORAGE_KEY);
     if (raw === null) {
-      raw = window.localStorage.getItem(LEGACY_HISTORY_STORAGE_KEY);
+      raw =
+        window.localStorage.getItem(LEGACY_ARCPRESS_HISTORY_KEY) ??
+        window.localStorage.getItem(LEGACY_HISTORY_STORAGE_KEY);
       if (raw !== null) {
         try {
           window.localStorage.setItem(HISTORY_STORAGE_KEY, raw);
@@ -146,7 +149,7 @@ export const useJobStore = create<JobStoreState>((set, get) => ({
         savePersistedHistory(nextHistory);
         if (event.status === 'completed' || event.status === 'failed') {
           void notifyJobTerminal(
-            event.status === 'completed' ? 'ArcPress ✓' : 'ArcPress !',
+            event.status === 'completed' ? 'ZetaZip ✓' : 'ZetaZip !',
             event.outputPath ?? event.title
           );
         }

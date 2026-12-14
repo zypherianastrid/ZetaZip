@@ -303,3 +303,88 @@ pub async fn set_archive_comment(
     .await
     .map_err(|e| ArchiveError::Internal(e.to_string()))?
 }
+
+/// Encrypts or updates the AES-256 password of an existing ZIP or 7z archive atomically.
+#[tauri::command]
+pub async fn encrypt_archive_with_password(
+    archive_path: String,
+    new_password: String,
+    current_password: Option<String>,
+) -> Result<(), ArchiveError> {
+    tokio::task::spawn_blocking(move || {
+        let path = Path::new(&archive_path);
+        let fmt = ArchiveFormatKind::from_path(path)?;
+        let Some(new_pw) = to_secret(Some(new_password)) else {
+            return Err(ArchiveError::Internal("Password cannot be empty".into()));
+        };
+        let cur_pw = to_secret(current_password);
+
+        match fmt {
+            ArchiveFormatKind::Zip => {
+                crate::engine::zip_engine::ZipEngine::set_zip_password(path, &new_pw, cur_pw.as_ref())
+            }
+            ArchiveFormatKind::SevenZ => {
+                // Re-pack 7z atomically with AES-256 password
+                let tmp = tempfile::TempDir::new()?;
+                let engine = engine_for_format(ArchiveFormatKind::SevenZ);
+                let noop = crate::jobs::JobContext::standalone(
+                    "encrypt-7z",
+                    JobKind::Convert,
+                    "encrypt",
+                    std::sync::Arc::new(|_| {}),
+                );
+                engine.extract(
+                    &ExtractArchiveOptions {
+                        archive_path: archive_path.clone(),
+                        output_dir: tmp.path().to_string_lossy().into_owned(),
+                        selected_entries: None,
+                        conflict_policy: crate::engine::ConflictPolicy::Overwrite,
+                        preserve_timestamps: true,
+                        limits: SecurityLimits::default(),
+                        password: cur_pw.map(|s| s.expose().to_string()),
+                        smart_extract: false,
+                        eliminate_dup_root: false,
+                        preserve_zone_id: false,
+                    },
+                    &noop,
+                )?;
+                let mut sources = Vec::new();
+                for entry in std::fs::read_dir(tmp.path())? {
+                    sources.push(entry?.path().to_string_lossy().into_owned());
+                }
+                let out_tmp = tmp.path().join("repacked.7z");
+                engine.create(
+                    &CreateArchiveOptions {
+                        sources,
+                        output_path: out_tmp.to_string_lossy().into_owned(),
+                        format: ArchiveFormatKind::SevenZ,
+                        level: 5,
+                        method: crate::engine::CompressionMethod::Auto,
+                        threads: 0,
+                        include_patterns: Vec::new(),
+                        exclude_patterns: Vec::new(),
+                        ignore_hidden: false,
+                        delete_source_after: false,
+                        password: Some(new_pw.expose().to_string()),
+                        encrypt_filenames: true,
+                        solid_archive: true,
+                        dictionary_size_mb: 16,
+                        split_volume_bytes: 0,
+                    },
+                    &noop,
+                )?;
+                let (atomic, mut dst) = crate::engine::io_helpers::AtomicOutputFile::create(path)?;
+                let mut src = File::open(&out_tmp)?;
+                std::io::copy(&mut src, &mut dst)?;
+                drop(dst);
+                atomic.commit()?;
+                Ok(())
+            }
+            _ => Err(ArchiveError::UnsupportedFormat(
+                "Password protection is supported for ZIP and 7z archives".into(),
+            )),
+        }
+    })
+    .await
+    .map_err(|e| ArchiveError::Internal(e.to_string()))?
+}

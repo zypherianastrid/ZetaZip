@@ -178,7 +178,7 @@ def run_checks() -> None:
             )
             page1.goto(BASE_URL, wait_until="networkidle")
             page1.wait_for_selector('[data-testid="batch-extract-window"]', timeout=5000)
-            assert page1.locator('.ap-window[data-mini="true"]').count() == 1, "Expected mini window mode for single Extract Here"
+            assert page1.locator('.zz-window[data-mini="true"]').count() == 1, "Expected mini window mode for single Extract Here"
             page1.wait_for_function("() => window.__AP_TEST_INVOKES.length >= 1", timeout=5000)
             invokes1 = page1.evaluate("() => window.__AP_TEST_INVOKES")
             assert invokes1[0]["cmd"] == "extract_archive_job"
@@ -199,7 +199,7 @@ def run_checks() -> None:
             )
             page2.goto(BASE_URL, wait_until="networkidle")
             page2.wait_for_selector('[data-testid="batch-extract-window"]', timeout=5000)
-            assert page2.locator('.ap-window[data-mini="true"]').count() == 1, "Expected mini window mode for single Extract Smart"
+            assert page2.locator('.zz-window[data-mini="true"]').count() == 1, "Expected mini window mode for single Extract Smart"
             page2.wait_for_function("() => window.__AP_TEST_INVOKES.length >= 1", timeout=5000)
             invokes2 = page2.evaluate("() => window.__AP_TEST_INVOKES")
             assert invokes2[0]["cmd"] == "extract_archive_job"
@@ -226,7 +226,7 @@ def run_checks() -> None:
                 )
                 page.goto(BASE_URL, wait_until="networkidle")
                 page.wait_for_selector('[data-testid="quick-compress-window"]', timeout=5000)
-                assert page.locator('.ap-window[data-mini="true"]').count() == 1, f"Expected mini window for {mode}"
+                assert page.locator('.zz-window[data-mini="true"]').count() == 1, f"Expected mini window for {mode}"
                 page.wait_for_function("() => window.__AP_TEST_INVOKES.length >= 1", timeout=5000)
                 invokes = page.evaluate("() => window.__AP_TEST_INVOKES")
                 assert invokes[0]["cmd"] == "create_archive_job"

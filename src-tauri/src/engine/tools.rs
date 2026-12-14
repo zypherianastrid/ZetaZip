@@ -665,7 +665,7 @@ pub fn generate_ed25519_keypair_hex() -> Ed25519KeyPairResult {
     }
 }
 
-/// [OPTIMASI-20] Signs an archive's BLAKE3 digest with Ed25519 and writes `<file>.apsig` atomically.
+/// Signs an archive's BLAKE3 digest with Ed25519 and writes `<file>.zzsig` atomically.
 pub fn sign_file_ed25519(file_path: &Path, secret_hex: &str) -> Result<Ed25519SignResult, ArchiveError> {
     if !file_path.is_file() {
         return Err(ArchiveError::InvalidPath(format!(
@@ -679,7 +679,7 @@ pub fn sign_file_ed25519(file_path: &Path, secret_hex: &str) -> Result<Ed25519Si
     );
     let pk = crate::security::ed25519::public_key_from_seed(&seed);
     let sums = compute_file_checksums(file_path, None)?;
-    let msg = format!("arcpress-ed25519-v1:{}", sums.blake3);
+    let msg = format!("zetazip-ed25519-v1:{}", sums.blake3);
     let sig = crate::security::ed25519::sign_message(msg.as_bytes(), &seed);
 
     let pk_hex = crate::security::ed25519::bytes_to_hex(&pk);
@@ -689,7 +689,7 @@ pub fn sign_file_ed25519(file_path: &Path, secret_hex: &str) -> Result<Ed25519Si
         .and_then(|n| n.to_str())
         .unwrap_or("archive")
         .to_string();
-    let sig_path = Path::new(&format!("{}.apsig", file_path.to_string_lossy())).to_path_buf();
+    let sig_path = Path::new(&format!("{}.zzsig", file_path.to_string_lossy())).to_path_buf();
     let envelope = ArchiveSignatureEnvelope {
         version: 1,
         algorithm: "Ed25519+BLAKE3".to_string(),
@@ -710,7 +710,7 @@ pub fn sign_file_ed25519(file_path: &Path, secret_hex: &str) -> Result<Ed25519Si
     })
 }
 
-/// [OPTIMASI-20] Verifies `<file>.apsig` Ed25519 signature against recalculated file BLAKE3 digest.
+/// Verifies `<file>.zzsig` (or legacy `.apsig`) Ed25519 signature against recalculated file BLAKE3 digest.
 pub fn verify_file_ed25519(
     file_path: &Path,
     sig_path: &Path,
@@ -718,12 +718,12 @@ pub fn verify_file_ed25519(
 ) -> Result<Ed25519VerifyResult, ArchiveError> {
     if !file_path.is_file() || !sig_path.is_file() {
         return Err(ArchiveError::InvalidPath(
-            "Both archive file and .apsig signature file are required".into(),
+            "Both archive file and .zzsig signature file are required".into(),
         ));
     }
     let raw = fs::read_to_string(sig_path)?;
     let env: ArchiveSignatureEnvelope = serde_json::from_str(&raw)
-        .map_err(|e| ArchiveError::IntegrityFailed(format!("Invalid .apsig JSON: {e}")))?;
+        .map_err(|e| ArchiveError::IntegrityFailed(format!("Invalid .zzsig JSON: {e}")))?;
 
     let pk_source = override_pk_hex
         .map(str::trim)
@@ -735,9 +735,11 @@ pub fn verify_file_ed25519(
         .map_err(ArchiveError::IntegrityFailed)?;
 
     let sums = compute_file_checksums(file_path, None)?;
-    let msg = format!("arcpress-ed25519-v1:{}", sums.blake3);
+    let msg_zz = format!("zetazip-ed25519-v1:{}", sums.blake3);
+    let msg_legacy = format!("arcpress-ed25519-v1:{}", sums.blake3);
     let digest_match = sums.blake3.eq_ignore_ascii_case(&env.blake3);
-    let sig_valid = crate::security::ed25519::verify_signature(msg.as_bytes(), &sig, &pk);
+    let sig_valid = crate::security::ed25519::verify_signature(msg_zz.as_bytes(), &sig, &pk)
+        || crate::security::ed25519::verify_signature(msg_legacy.as_bytes(), &sig, &pk);
     let valid = digest_match && sig_valid;
 
     Ok(Ed25519VerifyResult {
@@ -907,8 +909,10 @@ pub fn verify_signed_update_manifest(
     let sig = crate::security::ed25519::hex_to_fixed::<64>(&env.signature_hex)
         .map_err(ArchiveError::IntegrityFailed)?;
 
-    let canonical = format!("arcpress-update-v1|{}|{}", env.version.trim(), env.download_url.trim());
-    let valid = crate::security::ed25519::verify_signature(canonical.as_bytes(), &sig, &pk);
+    let canonical_zz = format!("zetazip-update-v1|{}|{}", env.version.trim(), env.download_url.trim());
+    let canonical_legacy = format!("arcpress-update-v1|{}|{}", env.version.trim(), env.download_url.trim());
+    let valid = crate::security::ed25519::verify_signature(canonical_zz.as_bytes(), &sig, &pk)
+        || crate::security::ed25519::verify_signature(canonical_legacy.as_bytes(), &sig, &pk);
     let update_available =
         valid && parse_semver_tuple(&env.version) > parse_semver_tuple(current_version);
 
@@ -922,7 +926,7 @@ pub fn verify_signed_update_manifest(
         } else if update_available {
             format!("Signed update v{} available ({})", env.version, env.notes)
         } else {
-            format!("ArcPress v{} is up to date (signature verified)", current_version)
+            format!("ZetaZip v{} is up to date (signature verified)", current_version)
         },
     })
 }
@@ -1383,13 +1387,13 @@ mod tests {
         assert_eq!(b2.pruned_count, 1);
 
         // 4. Signed offline updater manifest verification
-        let canonical = "arcpress-update-v1|1.1.0|https://example.invalid/ArcPress_1.1.0.exe";
+        let canonical = "zetazip-update-v1|1.1.0|https://example.invalid/ZetaZip_1.1.0.exe";
         let seed_bytes = crate::security::ed25519::hex_to_fixed::<32>(&kp.secret_key_hex).unwrap();
         let upd_sig = crate::security::ed25519::bytes_to_hex(
             &crate::security::ed25519::sign_message(canonical.as_bytes(), &seed_bytes),
         );
         let manifest_json = format!(
-            r#"{{"version":"1.1.0","downloadUrl":"https://example.invalid/ArcPress_1.1.0.exe","notes":"Security patch","publicKeyHex":"{}","signatureHex":"{}"}}"#,
+            r#"{{"version":"1.1.0","downloadUrl":"https://example.invalid/ZetaZip_1.1.0.exe","notes":"Security patch","publicKeyHex":"{}","signatureHex":"{}"}}"#,
             kp.public_key_hex, upd_sig
         );
         let upd_ok = verify_signed_update_manifest("1.0.0", &manifest_json, Some(&kp.public_key_hex))

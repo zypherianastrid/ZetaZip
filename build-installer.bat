@@ -4,7 +4,7 @@ setlocal enabledelayedexpansion
 cd /d "%~dp0"
 
 echo ==================================================
-echo   ArcPress Windows x64 NSIS Installer Builder
+echo   ZetaZip Windows x64 NSIS Installer Builder
 echo ==================================================
 echo.
 
@@ -20,7 +20,7 @@ if not exist "node_modules" (
 )
 
 echo.
-echo [2/3] Building Windows 11 Shell Extension ^(arcpress_shell.dll^)...
+echo [2/3] Building Windows 11 Shell Extension ^(zetazip_shell.dll^)...
 pushd "src-tauri\shell-ext"
 cargo build --release
 if errorlevel 1 (
@@ -31,7 +31,7 @@ if errorlevel 1 (
 popd
 
 echo.
-echo [3/3] Building ArcPress frontend, Rust core, and NSIS installer...
+echo [3/3] Building ZetaZip frontend, Rust core, and NSIS installer...
 call npx.cmd tauri build --bundles nsis
 if errorlevel 1 (
   echo ERROR: Tauri NSIS build failed.

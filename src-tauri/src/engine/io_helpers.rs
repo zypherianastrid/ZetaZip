@@ -53,13 +53,13 @@ fn is_hidden_path(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-/// Walks source files and folders, filtering hidden files and include/exclude globs,
-/// and skipping symlinks for safety.
-pub fn collect_source_files(
+/// Walks source files and folders with cancellation & throttled scan progress updates.
+pub fn collect_source_files_with_progress(
     sources: &[String],
     include_patterns: &[String],
     exclude_patterns: &[String],
     ignore_hidden: bool,
+    ctx: Option<&JobContext>,
 ) -> Result<(Vec<CollectedSource>, u64), ArchiveError> {
     if sources.is_empty() {
         return Err(ArchiveError::InvalidPath("No source files provided".into()));
@@ -68,10 +68,14 @@ pub fn collect_source_files(
     let include_set = build_globset(include_patterns)?;
     let exclude_set = build_globset(exclude_patterns)?;
 
-    let mut collected = Vec::new();
+    let mut collected = Vec::with_capacity(1024);
     let mut total_bytes = 0u64;
+    let mut scanned = 0usize;
 
     for raw_src in sources {
+        if let Some(c) = ctx {
+            c.check_point()?;
+        }
         let src_path = Path::new(raw_src);
         // [OPTIMASI-01] Use symlink_metadata instead of .exists()/.is_file() so broken/escaping symlinks are caught cleanly
         let Ok(root_meta) = fs::symlink_metadata(src_path) else {
@@ -113,6 +117,12 @@ pub fn collect_source_files(
         }
 
         for entry_res in WalkDir::new(src_path).follow_links(false) {
+            scanned += 1;
+            if (scanned & 0xFF) == 0 {
+                if let Some(c) = ctx {
+                    c.check_point()?;
+                }
+            }
             let entry = entry_res.map_err(|e| ArchiveError::Io(io::Error::other(e.to_string())))?;
             if entry.file_type().is_symlink() {
                 continue;
@@ -155,6 +165,13 @@ pub fn collect_source_files(
                     .len()
             };
 
+            if (scanned & 0x1FF) == 0 {
+                if let Some(c) = ctx {
+                    let label = archive_rel.to_string_lossy();
+                    c.report_progress(0, 1, Some(&label));
+                }
+            }
+
             total_bytes = total_bytes.saturating_add(size);
             collected.push(CollectedSource {
                 abs_path: entry.path().to_path_buf(),
@@ -166,6 +183,23 @@ pub fn collect_source_files(
     }
 
     Ok((collected, total_bytes))
+}
+
+/// Walks source files and folders, filtering hidden files and include/exclude globs,
+/// and skipping symlinks for safety.
+pub fn collect_source_files(
+    sources: &[String],
+    include_patterns: &[String],
+    exclude_patterns: &[String],
+    ignore_hidden: bool,
+) -> Result<(Vec<CollectedSource>, u64), ArchiveError> {
+    collect_source_files_with_progress(
+        sources,
+        include_patterns,
+        exclude_patterns,
+        ignore_hidden,
+        None,
+    )
 }
 
 /// Atomic file writer: writes to a sibling temporary path and renames on commit.
@@ -183,7 +217,10 @@ impl AtomicOutputFile {
                 fs::create_dir_all(parent)?;
             }
         }
+        Self::create_in_existing_dir(final_path)
+    }
 
+    pub fn create_in_existing_dir(final_path: &Path) -> Result<(Self, File), ArchiveError> {
         let file_name = final_path
             .file_name()
             .and_then(|n| n.to_str())
@@ -282,7 +319,7 @@ impl FastExtractFile {
                 ))
             }
             Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {
-                let (atomic, file) = AtomicOutputFile::create(final_path)?;
+                let (atomic, file) = AtomicOutputFile::create_in_existing_dir(final_path)?;
                 Ok((Self(Some(FastExtractKind::Atomic(atomic))), file))
             }
             Err(err) => Err(ArchiveError::Io(err)),
@@ -406,6 +443,51 @@ pub fn resolve_conflict_path(
                 "Could not find unique renamed file path".into(),
             ))
         }
+    }
+}
+
+/// Shared Read adapter that enforces `JobContext::check_point()` and reports byte progress cleanly.
+pub struct ProgressReader<'a, R> {
+    inner: R,
+    ctx: &'a JobContext,
+    processed_atomic: &'a AtomicU64,
+    total_bytes: u64,
+    current_label: &'a str,
+}
+
+impl<'a, R> ProgressReader<'a, R> {
+    pub fn new(
+        inner: R,
+        ctx: &'a JobContext,
+        processed_atomic: &'a AtomicU64,
+        total_bytes: u64,
+        current_label: &'a str,
+    ) -> Self {
+        Self {
+            inner,
+            ctx,
+            processed_atomic,
+            total_bytes: total_bytes.max(1),
+            current_label,
+        }
+    }
+}
+
+impl<R: Read> Read for ProgressReader<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.ctx
+            .check_point()
+            .map_err(|e| io::Error::new(io::ErrorKind::Interrupted, e.to_string()))?;
+        let n = self.inner.read(buf)?;
+        if n > 0 {
+            let done = self
+                .processed_atomic
+                .fetch_add(n as u64, Ordering::Relaxed)
+                .saturating_add(n as u64);
+            self.ctx
+                .report_progress(done, self.total_bytes, Some(self.current_label));
+        }
+        Ok(n)
     }
 }
 

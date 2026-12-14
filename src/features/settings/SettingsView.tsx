@@ -54,10 +54,10 @@ const THEMES: Array<{ id: ThemeMode; labelId: string; labelEn: string; icon: 'mo
 ];
 
 const ACCENTS: Array<{ id: AccentPreset; labelId: string; labelEn: string; dotColor?: string }> = [
+  { id: 'violet', labelId: 'ZetaZip Violet', labelEn: 'ZetaZip Violet', dotColor: '#6857E8' },
   { id: 'windows', labelId: 'Otomatis', labelEn: 'Auto' },
   { id: 'blue', labelId: 'Blue', labelEn: 'Blue', dotColor: '#38BDF8' },
-  { id: 'emerald', labelId: 'Emerald', labelEn: 'Emerald', dotColor: '#4CC38A' },
-  { id: 'violet', labelId: 'Violet', labelEn: 'Violet', dotColor: '#A78BFA' },
+  { id: 'emerald', labelId: 'Mint', labelEn: 'Mint', dotColor: '#52D6C2' },
   { id: 'amber', labelId: 'Amber', labelEn: 'Amber', dotColor: '#E5A84B' },
   { id: 'rose', labelId: 'Rose', labelEn: 'Rose', dotColor: '#F87171' },
 ];
@@ -237,8 +237,19 @@ export function SettingsView() {
   };
 
   return (
-    <Stack gap="16px" flex={1} style={{ minHeight: 0 }} data-testid="settings-view">
-      <Stack direction="row" align="center" justify="space-between" gap="12px" wrap="wrap">
+    <Stack gap="0" flex={1} style={{ minHeight: 0 }} data-testid="settings-view">
+      <Stack
+        direction="row"
+        align="center"
+        justify="space-between"
+        gap="12px"
+        wrap="wrap"
+        style={{
+          padding: '18px 24px 14px',
+          borderBottom: '0.5px solid var(--zz-hair)',
+          flex: 'none',
+        }}
+      >
         <Stack gap="4px">
           <Stack direction="row" align="center" gap="10px">
             <Text as="h1" variant="h1">
@@ -272,8 +283,53 @@ export function SettingsView() {
       </Stack>
 
       <ScrollArea style={{ flex: 1 }}>
-        <Stack gap="14px" style={{ paddingRight: '10px', paddingBottom: '12px' }}>
-          {/* 1. Appearance & Accessibility (matches Pengaturan.dc.html) */}
+        <Stack gap="0" style={{ paddingBottom: '12px' }}>
+          {/* 0. ZetaZip Brand & Identity Section */}
+          <Box
+            className="ap-card"
+            data-testid="settings-brand-card"
+            style={{
+              padding: '20px 24px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '16px',
+            }}
+          >
+            <Stack direction="row" align="center" gap="16px">
+              <Box
+                style={{
+                  width: '56px',
+                  height: '56px',
+                  borderRadius: '12px',
+                  backgroundColor: 'var(--zz-preview-bg)',
+                  display: 'grid',
+                  placeItems: 'center',
+                  flex: 'none',
+                }}
+              >
+                <img
+                  src="/zetazip-icon.svg"
+                  alt="ZetaZip Icon"
+                  width={44}
+                  height={44}
+                  style={{ display: 'block', borderRadius: '10px' }}
+                />
+              </Box>
+              <Stack gap="2px">
+                <Text variant="h2" style={{ fontSize: '16px', lineHeight: '22px' }}>
+                  ZetaZip Desktop Archiver
+                </Text>
+                <Text variant="caption" tone="muted">
+                  {locale === 'en'
+                    ? `v${runtimeMeta.version} · Rust Multi-Core + Hybrid GPU · AES-256 & Ed25519`
+                    : `v${runtimeMeta.version} · Core Rust Multi-Core + Hybrid GPU · AES-256 & Ed25519`}
+                </Text>
+              </Stack>
+            </Stack>
+          </Box>
+
+          {/* 1. Appearance & Accessibility */}
           <Box className="ap-card" style={{ padding: '20px' }}>
             <Stack gap="10px">
               <Stack direction="row" align="center" gap="8px" style={{ marginBottom: '4px' }}>
@@ -858,7 +914,7 @@ export function SettingsView() {
                 label={locale === 'en' ? 'Release manifest JSON (optional offline package)' : 'JSON manifest rilis (opsional offline)'}
                 value={updateManifestInput}
                 onChange={setUpdateManifestInput}
-                placeholder='{"version":"1.6.0","downloadUrl":"...","publicKeyHex":"...","signatureHex":"..."}'
+                placeholder='{"version":"1.7.0","downloadUrl":"...","publicKeyHex":"...","signatureHex":"..."}'
               />
               <Stack direction="row" gap="8px">
                 <Button

@@ -468,8 +468,15 @@ export function ExtractView({
   });
 
   return (
-    <Stack gap="16px" flex={1} style={{ minHeight: 0 }} data-testid="extract-view">
-      <Stack gap="4px">
+    <Stack gap="0" flex={1} style={{ minHeight: 0 }} data-testid="extract-view">
+      <Stack
+        gap="4px"
+        style={{
+          padding: '18px 24px 14px',
+          borderBottom: '0.5px solid var(--zz-hair)',
+          flex: 'none',
+        }}
+      >
         <Text as="h1" variant="h1">
           {t.extract.title}
         </Text>
@@ -477,18 +484,20 @@ export function ExtractView({
       </Stack>
 
       {jobError ? (
-        <Banner
-          tone="danger"
-          title={jobError.title}
-          description={`${jobError.description} ${jobError.suggestion}`}
-          onDismiss={() => setJobError(null)}
-        />
+        <Box style={{ padding: '12px 24px 0' }}>
+          <Banner
+            tone="danger"
+            title={jobError.title}
+            description={`${jobError.description} ${jobError.suggestion}`}
+            onDismiss={() => setJobError(null)}
+          />
+        </Box>
       ) : null}
 
       <Box
         className="ap-card"
         style={{
-          padding: '20px',
+          padding: '20px 24px',
           display: 'flex',
           flexDirection: 'column',
           gap: '16px',

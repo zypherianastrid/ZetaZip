@@ -298,8 +298,34 @@ impl DirCache {
 const PRECOMPRESSED_EXTENSIONS: &[&str] = &[
     "zip", "7z", "rar", "gz", "xz", "bz2", "zst", "lz4", "br", "jpg", "jpeg", "png", "webp",
     "avif", "gif", "mp4", "mkv", "mov", "webm", "avi", "mp3", "aac", "ogg", "opus", "flac", "woff",
-    "woff2",
+    "woff2", "apk", "jar", "ipa", "asar",
 ];
+
+const COMPRESSIBLE_TEXT_EXTENSIONS: &[&str] = &[
+    "php", "js", "mjs", "cjs", "ts", "tsx", "jsx", "css", "scss", "sass", "less", "html", "htm",
+    "xml", "xsl", "svg", "json", "jsonc", "yaml", "yml", "toml", "ini", "cfg", "conf", "env",
+    "txt", "md", "mdx", "rst", "csv", "tsv", "sql", "log", "rs", "c", "h", "cpp", "hpp", "cc",
+    "cs", "java", "kt", "py", "rb", "go", "swift", "sh", "bash", "ps1", "psm1", "bat", "cmd",
+    "nsh", "def", "po", "pot", "mo", "lock", "map", "vue", "svelte", "astro", "twig",
+];
+
+pub fn is_precompressed_extension(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|ext| {
+            let lower = ext.to_ascii_lowercase();
+            PRECOMPRESSED_EXTENSIONS.contains(&lower.as_str())
+        })
+}
+
+pub fn is_known_compressible_extension(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|ext| {
+            let lower = ext.to_ascii_lowercase();
+            COMPRESSIBLE_TEXT_EXTENSIONS.contains(&lower.as_str())
+        })
+}
 
 fn has_precompressed_magic(head: &[u8]) -> bool {
     if head.len() < 4 {
@@ -318,57 +344,48 @@ fn has_precompressed_magic(head: &[u8]) -> bool {
         || (head.len() >= 12 && &head[4..8] == b"ftyp")
 }
 
-/// Smart Adaptive Compression Heuristic (Section 8):
-/// Inspects extension, magic bytes, and runs a fast 24 KiB zstd probe on unknown/large binaries
-/// so incompressible data uses `Store` rather than burning CPU for zero savings.
-pub fn should_store_incompressible(path: &Path, size: u64) -> bool {
-    if size < 4096 {
+/// Checks an already-read sample buffer (`<= 24 KiB`) for precompressed magic or high entropy
+/// without re-opening the file or compiling OpenCL kernels per file.
+pub fn is_incompressible_sample(sample: &[u8], total_size: u64) -> bool {
+    if sample.len() < 512 {
         return false;
     }
-    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
-        let lower = ext.to_ascii_lowercase();
-        if PRECOMPRESSED_EXTENSIONS.contains(&lower.as_str()) {
-            return true;
-        }
-    }
-
-    // Read small bounded head sample for magic bytes + fast compressibility probe
-    let Ok(mut f) = open_sequential_read(path) else {
-        return false;
-    };
-    let sample_cap = (size as usize).min(24 * 1024);
-    let mut buf = vec![0u8; sample_cap];
-    let Ok(n) = f.read(&mut buf) else {
-        return false;
-    };
-    if n < 512 {
-        return false;
-    }
-    let sample = &buf[..n];
     if has_precompressed_magic(sample) {
         return true;
     }
-    if size >= 4 * 1024 * 1024 {
-        let mut gpu_buf = vec![0u8; (size as usize).min(2 * 1024 * 1024)];
-        if let Ok(mut gf) = open_sequential_read(path) {
-            if let Ok(gn) = gf.read(&mut gpu_buf) {
-                if let Some(incompressible) =
-                    crate::engine::gpu::try_opencl_prescreen_incompressible(&gpu_buf[..gn])
-                {
-                    return incompressible;
-                }
-            }
-        }
-    }
-    if size >= 64 * 1024 {
+    if total_size >= 64 * 1024 {
         if let Ok(comp) = zstd::bulk::compress(sample, 1) {
-            // If fast compression yields < 2% reduction, treat payload as incompressible
             if comp.len() * 100 >= sample.len() * 98 {
                 return true;
             }
         }
     }
     false
+}
+
+/// Smart Adaptive Compression Heuristic (Section 8):
+/// Uses zero-I/O extension fast-paths first, then inspects a small head sample via CPU
+/// without spawning per-file GPU contexts so 50k+ small-file trees never stall.
+pub fn should_store_incompressible(path: &Path, size: u64) -> bool {
+    if size < 4096 {
+        return false;
+    }
+    if is_precompressed_extension(path) {
+        return true;
+    }
+    if is_known_compressible_extension(path) {
+        return false;
+    }
+
+    let Ok(mut f) = open_sequential_read(path) else {
+        return false;
+    };
+    let sample_cap = (size as usize).min(24 * 1024);
+    let mut buf = [0u8; 24 * 1024];
+    let Ok(n) = f.read(&mut buf[..sample_cap]) else {
+        return false;
+    };
+    is_incompressible_sample(&buf[..n], size)
 }
 
 #[cfg(test)]
