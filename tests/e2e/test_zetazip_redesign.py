@@ -401,6 +401,14 @@ def run_zetazip_e2e() -> None:
                 "() => getComputedStyle(document.querySelector('.zz-window[data-mini=\"true\"]')).borderTopRightRadius"
             )
             assert mini_corner == "0px", f"Mini window must let Windows DWM handle corner rounding cleanly, got: {mini_corner}"
+            # Verify instant transition-free window controls on rapid Maximize <-> Close hover
+            wc_trans = mini_page.evaluate("() => getComputedStyle(document.querySelector('[data-testid=\"window-close\"]')).transitionDuration")
+            assert wc_trans == "0s", f"Window close button must have 0s transition to prevent rapid hover flicker, got: {wc_trans}"
+            for _ in range(3):
+                mini_page.get_by_test_id("window-maximize").hover()
+                mini_page.get_by_test_id("window-close").hover()
+            close_hover_bg = mini_page.evaluate("() => getComputedStyle(document.querySelector('[data-testid=\"window-close\"]')).backgroundColor")
+            assert close_hover_bg == "rgb(196, 43, 28)", f"Expected immediate #c42b1c hover bg, got: {close_hover_bg}"
             mini_page.screenshot(path=str(SHOT_DIR / "mini_archive.png"))
             mini_page.evaluate("document.documentElement.dataset.theme = 'light'")
             mini_page.wait_for_timeout(350)

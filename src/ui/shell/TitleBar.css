@@ -157,6 +157,7 @@
     display: flex;
     align-items: stretch;
     height: 100%;
+    gap: 0;
   }
 
   .zz-wc {
@@ -167,9 +168,13 @@
     color: var(--zz-t2);
     display: grid;
     place-items: center;
+    flex: none;
     cursor: pointer;
-    transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
-      color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: none;
+  }
+
+  .zz-wc svg {
+    pointer-events: none;
   }
 
   .zz-wc:hover {

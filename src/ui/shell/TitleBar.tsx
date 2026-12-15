@@ -157,10 +157,8 @@ export function TitleBar({
         />
       </Box>
 
-      <Box className="zz-titlebar-right" data-tauri-drag-region="">
-        <Stack
-          direction="row"
-          align="center"
+      <Box className="zz-titlebar-right" data-no-drag="true">
+        <Box
           className="zz-titlebar-controls"
           data-no-drag="true"
         >
@@ -206,7 +204,7 @@ export function TitleBar({
           >
             <Icon name="close" size={14} />
           </Box>
-        </Stack>
+        </Box>
       </Box>
     </Box>
   );
