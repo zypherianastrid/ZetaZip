@@ -17,7 +17,7 @@
   }
 
   .zz-window[data-mini='true'] {
-    border-radius: 14px;
+    border-radius: 0;
     border: 0;
   }
 

@@ -397,6 +397,10 @@ def run_zetazip_e2e() -> None:
             mini_page.goto(f"{BASE_URL}/?mini=1&archive=C%3A%5Cdemo%5Cbrand-assets.zip", wait_until="networkidle")
             mini_page.get_by_test_id("mini-archive-window").wait_for(state="visible", timeout=3000)
             assert_zero_forbidden_native(mini_page, "mini-archive")
+            mini_corner = mini_page.evaluate(
+                "() => getComputedStyle(document.querySelector('.zz-window[data-mini=\"true\"]')).borderTopRightRadius"
+            )
+            assert mini_corner == "0px", f"Mini window must let Windows DWM handle corner rounding cleanly, got: {mini_corner}"
             mini_page.screenshot(path=str(SHOT_DIR / "mini_archive.png"))
             mini_page.evaluate("document.documentElement.dataset.theme = 'light'")
             mini_page.wait_for_timeout(350)
