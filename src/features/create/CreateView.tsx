@@ -5,9 +5,9 @@ import {
   Box,
   Button,
   ConfirmDialog,
+  CreateDropArtwork,
   Divider,
   DropZone,
-  EmptyState,
   Icon,
   IconButton,
   NumberField,
@@ -524,15 +524,25 @@ export function CreateView({
   }, [active, handleStartClick, isRunning, donePath]);
 
   const levelLabel =
-    level === 0
-      ? 'Store'
-      : level <= 3
-        ? 'Cepat'
-        : level <= 6
-          ? 'Seimbang'
-          : level <= 8
-            ? 'Maksimal'
-            : 'Ultra';
+    locale === 'en'
+      ? level === 0
+        ? 'Store'
+        : level <= 3
+          ? 'Fast'
+          : level <= 6
+            ? 'Balanced'
+            : level <= 8
+              ? 'Max'
+              : 'Ultra'
+      : level === 0
+        ? 'Store'
+        : level <= 3
+          ? 'Cepat'
+          : level <= 6
+            ? 'Seimbang'
+            : level <= 8
+              ? 'Maksimal'
+              : 'Ultra';
 
   const savingsPct =
     totalInputBytes > 0 && estimatedBytes > 0
@@ -550,14 +560,7 @@ export function CreateView({
 
   return (
     <Stack gap="0" flex={1} style={{ minHeight: 0 }} data-testid="create-view">
-      <Stack
-        gap="4px"
-        style={{
-          padding: '18px 24px 14px',
-          borderBottom: '0.5px solid var(--zz-hair)',
-          flex: 'none',
-        }}
-      >
+      <Stack gap="4px" className="zz-page-header">
         <Text as="h1" variant="h1">
           {t.create.title}
         </Text>
@@ -576,146 +579,238 @@ export function CreateView({
       ) : null}
 
       <Box className="ap-create-split">
-        {/* Left panel: DropZone & file queue (7 cols matching AarchivePeak-Redesign) */}
+        {/* Left panel: Large lavender DropZone or file queue */}
         <Box
           className="ap-card"
           style={{
-            padding: '20px',
+            padding: '16px',
             display: 'flex',
             flexDirection: 'column',
-            gap: '16px',
+            gap: '14px',
             minWidth: 0,
             minHeight: 0,
             overflow: 'hidden',
           }}
         >
-          <DropZone
-            label={t.create.dropLabel}
-            hint={t.create.dropHint}
-            actionLabel={t.create.pickFiles}
-            data-testid="create-dropzone"
-            onActivate={() => void handlePickFiles()}
-            onFilesDropped={(files) =>
-              addSourceItems(
-                files.map((f, idx) => ({
-                  id: `drop-${Date.now()}-${idx}`,
-                  path: f.name,
-                  name: f.name,
-                  sizeBytes: Math.max(f.size, 1),
-                  kindLabel: inferKindLabel(f.name),
-                }))
-              )
-            }
-          />
-
-          <Stack direction="row" align="center" justify="space-between" gap="12px">
-            <Stack direction="row" align="center" gap="12px">
-              <Text variant="mono" tone={validationError ? 'danger' : 'muted'}>
-                {validationError ?? `${sources.length} item · ${formatBytes(totalInputBytes, locale)}`}
-              </Text>
-              {sources.length > 0 ? (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  icon="trash"
-                  onClick={() => setSources([])}
-                  data-testid="create-clear-btn"
-                >
-                  {locale === 'en' ? 'Clear all' : 'Hapus semua'}
-                </Button>
-              ) : null}
-            </Stack>
-            <Button
-              size="sm"
-              variant="secondary"
-              icon="folder-plus"
-              onClick={() => void handlePickFolder()}
+          {sources.length === 0 ? (
+            <Box
+              role="button"
+              tabIndex={0}
+              data-testid="create-dropzone"
+              onClick={() => void handlePickFiles()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  void handlePickFiles();
+                }
+              }}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                const files = Array.from(e.dataTransfer.files);
+                if (files.length > 0) {
+                  addSourceItems(
+                    files.map((f, idx) => ({
+                      id: `drop-${Date.now()}-${idx}`,
+                      path: f.name,
+                      name: f.name,
+                      sizeBytes: Math.max(f.size, 1),
+                      kindLabel: inferKindLabel(f.name),
+                    }))
+                  );
+                }
+              }}
+              style={{
+                flex: 1,
+                minHeight: 0,
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '12px',
+                padding: '28px 24px',
+                borderRadius: '12px',
+                backgroundColor: 'var(--zz-dropzone-bg)',
+                border: '1.5px dashed var(--zz-dropzone-border)',
+                textAlign: 'center',
+                cursor: 'pointer',
+              }}
+              data-empty-state="true"
             >
-              {t.create.pickFolder}
-            </Button>
-          </Stack>
-
-          <ScrollArea style={{ flex: 1 }}>
-            {sources.length === 0 ? (
-              <EmptyState
-                icon="archive"
-                surface="quiet"
-                title={t.create.emptyTitle}
-                description={t.create.emptyDesc}
-                chips={['7Z', 'ZIP', 'RAR', 'TAR.ZST', 'TAR.GZ', 'ISO']}
-                data-testid="create-empty-state"
-              />
-            ) : (
-              <Stack gap="6px" style={{ paddingRight: '10px' }}>
-                {sources.map((item, idx) => (
-                  <Box
-                    key={item.id}
-                    className="ap-file-row"
-                    data-testid={`create-file-row-${idx}`}
+              <CreateDropArtwork size={116} />
+              <Stack gap="4px" align="center">
+                <Text
+                  as="h2"
+                  style={{ fontSize: '18px', fontWeight: 600, color: 'var(--zz-t1)', lineHeight: '24px' }}
+                >
+                  {locale === 'en' ? 'Drag & drop files or folders here' : t.create.dropLabel}
+                </Text>
+                <Text variant="caption" tone="muted">
+                  {locale === 'en' ? 'or browse your computer' : 'atau pilih dari komputer Anda'}
+                </Text>
+              </Stack>
+              <Stack direction="row" align="center" gap="10px" style={{ marginTop: '4px' }}>
+                <Button
+                  size="md"
+                  variant="primary"
+                  icon="plus"
+                  onClick={() => void handlePickFiles()}
+                  data-testid="create-pick-files-btn"
+                  style={{ height: '36px', padding: '0 16px' }}
+                >
+                  {locale === 'en' ? 'Choose Files' : t.create.pickFiles}
+                </Button>
+                <Box
+                  onClick={(e) => e.stopPropagation()}
+                  style={{ display: 'inline-flex' }}
+                >
+                  <Button
+                    size="md"
+                    variant="secondary"
+                    icon="folder-plus"
+                    onClick={() => void handlePickFolder()}
+                    data-testid="create-pick-folder-btn"
+                    style={{ height: '36px', padding: '0 14px' }}
                   >
-                    <Box className="ap-file-icon" aria-hidden="true">
-                      <Icon name={item.kindLabel === 'Folder' ? 'folder' : 'archive'} size={18} />
-                    </Box>
-                    <Stack flex={1} gap="2px" style={{ minWidth: 0 }}>
-                      <Text weight="semibold" truncate>
-                        {item.name}
-                      </Text>
-                      <Text variant="caption" tone="muted" truncate className="ap-num">
-                        {item.kindLabel} · {formatBytes(item.sizeBytes, locale)}
-                      </Text>
-                    </Stack>
-                    {sources.length > 1 ? (
-                      <IconButton
-                        icon="chevron-up"
-                        label={`Naikkan ${item.name}`}
-                        size="sm"
-                        disabled={idx === 0}
-                        data-testid={`create-file-up-${idx}`}
-                        onClick={() => moveItem(idx, -1)}
-                      />
-                    ) : null}
-                    <IconButton
-                      icon="close"
-                      label={`Hapus ${item.name}`}
-                      size="sm"
-                      variant="danger"
-                      data-testid={`create-file-remove-${idx}`}
-                      onClick={() => removeItem(item.id)}
-                    />
+                    {locale === 'en' ? 'Add Folder' : t.create.pickFolder}
+                  </Button>
+                </Box>
+              </Stack>
+              <Box className="ap-format-chips" style={{ marginTop: '8px' }} aria-hidden="true">
+                {['7z', 'ZIP', 'RAR', 'TAR.ZST', 'TAR.GZ', 'ISO'].map((fmt) => (
+                  <Box as="span" key={fmt} className="ap-format-chip">
+                    {fmt}
                   </Box>
                 ))}
+              </Box>
+              <Stack
+                direction="row"
+                align="center"
+                gap="6px"
+                style={{ marginTop: '6px', color: validationError ? 'var(--status-danger-fg)' : 'var(--zz-t3)' }}
+                data-testid="create-empty-state"
+              >
+                <Icon name="file-text" size={14} />
+                <Text variant="caption" style={{ color: 'inherit', fontSize: '12px' }}>
+                  {validationError ?? `${sources.length} items · ${formatBytes(totalInputBytes, locale)}`}
+                </Text>
               </Stack>
-            )}
-          </ScrollArea>
+            </Box>
+          ) : (
+            <>
+              <DropZone
+                label={t.create.dropLabel}
+                hint={t.create.dropHint}
+                actionLabel={t.create.pickFiles}
+                data-testid="create-dropzone"
+                onActivate={() => void handlePickFiles()}
+                onFilesDropped={(files) =>
+                  addSourceItems(
+                    files.map((f, idx) => ({
+                      id: `drop-${Date.now()}-${idx}`,
+                      path: f.name,
+                      name: f.name,
+                      sizeBytes: Math.max(f.size, 1),
+                      kindLabel: inferKindLabel(f.name),
+                    }))
+                  )
+                }
+              />
+
+              <Stack direction="row" align="center" justify="space-between" gap="12px">
+                <Stack direction="row" align="center" gap="12px">
+                  <Text variant="mono" tone={validationError ? 'danger' : 'muted'}>
+                    {validationError ?? `${sources.length} item · ${formatBytes(totalInputBytes, locale)}`}
+                  </Text>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon="trash"
+                    onClick={() => setSources([])}
+                    data-testid="create-clear-btn"
+                  >
+                    {locale === 'en' ? 'Clear all' : 'Hapus semua'}
+                  </Button>
+                </Stack>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon="folder-plus"
+                  onClick={() => void handlePickFolder()}
+                >
+                  {t.create.pickFolder}
+                </Button>
+              </Stack>
+
+              <ScrollArea style={{ flex: 1 }}>
+                <Stack gap="6px" style={{ paddingRight: '10px' }}>
+                  {sources.map((item, idx) => (
+                    <Box
+                      key={item.id}
+                      className="ap-file-row"
+                      data-testid={`create-file-row-${idx}`}
+                    >
+                      <Box className="ap-file-icon" aria-hidden="true">
+                        <Icon name={item.kindLabel === 'Folder' ? 'folder' : 'archive'} size={18} />
+                      </Box>
+                      <Stack flex={1} gap="2px" style={{ minWidth: 0 }}>
+                        <Text weight="semibold" truncate>
+                          {item.name}
+                        </Text>
+                        <Text variant="caption" tone="muted" truncate className="ap-num">
+                          {item.kindLabel} · {formatBytes(item.sizeBytes, locale)}
+                        </Text>
+                      </Stack>
+                      {sources.length > 1 ? (
+                        <IconButton
+                          icon="chevron-up"
+                          label={`Naikkan ${item.name}`}
+                          size="sm"
+                          disabled={idx === 0}
+                          data-testid={`create-file-up-${idx}`}
+                          onClick={() => moveItem(idx, -1)}
+                        />
+                      ) : null}
+                      <IconButton
+                        icon="close"
+                        label={`Hapus ${item.name}`}
+                        size="sm"
+                        variant="danger"
+                        data-testid={`create-file-remove-${idx}`}
+                        onClick={() => removeItem(item.id)}
+                      />
+                    </Box>
+                  ))}
+                </Stack>
+              </ScrollArea>
+            </>
+          )}
         </Box>
 
-        {/* Right panel: Settings card (5 cols matching AarchivePeak-Redesign) */}
+        {/* Right panel: Settings card */}
         <Box
           className="ap-card"
           style={{
-            padding: '20px 24px',
+            padding: '16px 20px',
             display: 'flex',
             flexDirection: 'column',
             minHeight: 0,
             overflow: 'hidden',
           }}
         >
-          <ScrollArea style={{ flex: 1, marginRight: '-12px' }}>
-            <Stack gap="12px" style={{ padding: '4px 20px 10px 4px' }}>
+          <ScrollArea style={{ flex: 1, marginRight: '-10px' }}>
+            <Stack gap="10px" style={{ padding: '0 14px 4px 2px' }}>
               <Stack direction="row" align="center" gap="8px">
-                <Icon name="settings" size={16} style={{ color: 'var(--accent)' }} />
-                <Text variant="title">
+                <Icon name="gear" size={16} style={{ color: 'var(--accent)' }} />
+                <Text variant="title" weight="semibold" style={{ color: 'var(--zz-t1)' }}>
                   {t.create.settingsTitle}
                 </Text>
               </Stack>
 
-              <Stack gap="6px">
-                <Stack direction="row" align="center" gap="6px">
-                  <Icon name="archive" size={14} style={{ color: 'var(--text-muted)' }} />
-                  <Text variant="caption" tone="muted">
-                    {t.create.formatLabel}
-                  </Text>
-                </Stack>
+              <Stack gap="5px">
+                <Text variant="caption" weight="medium" style={{ color: 'var(--zz-t1)' }}>
+                  {t.create.formatLabel}
+                </Text>
                 <SegmentedControl
                   value={primaryFormatValue}
                   onChange={(v) => handleFormatChange(v)}
@@ -747,14 +842,22 @@ export function CreateView({
                 data-testid="create-level-slider"
               />
 
-              <PasswordField
-                label={t.create.passwordLabel}
-                labelIcon="lock"
-                value={password}
-                onChange={setPassword}
-                disabled={!supportsEncryption}
-                data-testid="create-password"
-              />
+              <Stack gap="4px">
+                <Text variant="caption" weight="medium" style={{ color: 'var(--zz-t1)' }}>
+                  {locale === 'en' ? 'Security' : 'Keamanan'}
+                </Text>
+                <PasswordField
+                  label={t.create.passwordLabel}
+                  labelIcon="lock"
+                  value={password}
+                  onChange={setPassword}
+                  disabled={!supportsEncryption}
+                  data-testid="create-password"
+                />
+                <Text variant="caption" tone="muted" style={{ fontSize: '11px' }}>
+                  {locale === 'en' ? 'Enter password to encrypt' : 'Masukkan password untuk enkripsi'}
+                </Text>
+              </Stack>
 
               <Switch
                 checked={isSevenZ ? encryptNames : false}
@@ -788,7 +891,7 @@ export function CreateView({
                 onChange={setSplitVolume}
                 data-testid="create-split"
                 options={[
-                  { value: 'none', label: 'Tidak dibagi' },
+                  { value: 'none', label: "Tidak dibagi (Don't split)" },
                   { value: '10m', label: '10 MB' },
                   { value: '100m', label: '100 MB' },
                   { value: '700m', label: '700 MB (CD)' },
@@ -797,6 +900,9 @@ export function CreateView({
               />
 
               {/* Collapsible Advanced Section */}
+              <Text variant="caption" weight="medium" style={{ color: 'var(--zz-t1)', marginTop: '2px' }}>
+                {t.create.advancedToggle}
+              </Text>
               <Box
                 role="button"
                 tabIndex={0}
@@ -814,20 +920,15 @@ export function CreateView({
                 <Stack direction="row" align="center" gap="8px">
                   <Icon name="settings" size={15} style={{ color: 'var(--text-muted)' }} />
                   <Text variant="caption" weight="medium" style={{ color: 'inherit' }}>
-                    {t.create.advancedToggle}
+                    {locale === 'en' ? 'Advanced settings (Threads, filters)' : 'Pengaturan lanjutan (Thread, filter)'}
                   </Text>
                 </Stack>
-                <Stack direction="row" align="center" gap="8px">
-                  <Text variant="mono" tone="muted">
-                    {locale === 'en' ? 'Threads, filters' : 'Thread, pengecualian'}
-                  </Text>
-                  <Icon
-                    name="chevron-down"
-                    size={15}
-                    className="ap-advanced-chevron"
-                    data-open={advancedOpen ? 'true' : 'false'}
-                  />
-                </Stack>
+                <Icon
+                  name="chevron-down"
+                  size={15}
+                  className="ap-advanced-chevron"
+                  data-open={advancedOpen ? 'true' : 'false'}
+                />
               </Box>
 
               {advancedOpen ? (
@@ -1017,14 +1118,17 @@ export function CreateView({
           </Stack>
         ) : (
           <>
-            <Box style={{ flex: 1, minWidth: 0 }}>
+            <Box style={{ flex: '1 1 360px', minWidth: '320px', maxWidth: '520px' }}>
               <PathField
                 value={outputPath}
                 onChange={(next) => {
                   setOutputEditedManually(true);
                   setOutputPath(next);
                 }}
-                placeholder={`${t.create.saveToLabel}: D:\\Arsip\\proyek.${formatExtension(format)}`}
+                prefixLabel={`${t.create.saveToLabel}:`}
+                placeholder={`D:\\Arsip\\proyek.${formatExtension(format)}`}
+                separateBrowseButton
+                browseLabel="Browse..."
                 onBrowse={() => {
                   void pickSaveArchiveDialog(outputPath).then((chosen) => {
                     if (chosen) {
@@ -1036,23 +1140,25 @@ export function CreateView({
                 data-testid="create-output-path"
               />
             </Box>
-            <Stack gap="2px" style={{ textAlign: 'right', flex: 'none' }}>
-              <Text variant="mono" weight="medium" style={{ fontSize: '12px', lineHeight: '16px' }}>
-                {estimating
-                  ? t.create.estimating
-                  : sources.length > 0
-                    ? `≈ ${formatBytes(estimatedBytes, locale)}`
-                    : '—'}
-              </Text>
-              <Text
-                variant="mono"
-                tone={sources.length > 0 ? 'success' : 'muted'}
-                style={{ fontSize: '12px', lineHeight: '16px' }}
-              >
-                {sources.length > 0
-                  ? `${t.create.fromTotal} ${formatBytes(totalInputBytes, locale)} · ${t.create.savings} ${savingsPct}%`
-                  : t.create.noFilesError}
-              </Text>
+            <Box style={{ flex: '1 1 16px' }} />
+            <Stack direction="row" align="center" gap="8px" style={{ flex: 'none' }}>
+              {sources.length > 0 ? (
+                <Stack gap="1px" style={{ textAlign: 'right' }}>
+                  <Text variant="mono" weight="medium" style={{ fontSize: '12px', lineHeight: '16px' }}>
+                    {estimating ? t.create.estimating : `≈ ${formatBytes(estimatedBytes, locale)}`}
+                  </Text>
+                  <Text variant="mono" tone="success" style={{ fontSize: '12px', lineHeight: '16px' }}>
+                    {`${t.create.fromTotal} ${formatBytes(totalInputBytes, locale)} · ${t.create.savings} ${savingsPct}%`}
+                  </Text>
+                </Stack>
+              ) : (
+                <Stack direction="row" align="center" gap="6px" style={{ color: 'var(--zz-warning-ink)' }}>
+                  <Icon name="warning" size={15} />
+                  <Text variant="caption" style={{ color: 'inherit', fontWeight: 500 }}>
+                    {t.create.noFilesError}
+                  </Text>
+                </Stack>
+              )}
             </Stack>
             <Button
               size="lg"

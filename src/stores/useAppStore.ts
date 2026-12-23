@@ -13,7 +13,7 @@ export type AccentPreset = 'violet' | 'windows' | 'blue' | 'emerald' | 'amber' |
 export type DensityMode = 'comfortable' | 'compact';
 export type DefaultPreset = 'fast' | 'balanced' | 'maximum';
 export type DefaultExtractConflict = 'ask' | 'overwrite' | 'skip' | 'rename';
-export type QuickAccessKind = 'desktop' | 'downloads' | 'documents';
+export type QuickAccessKind = 'desktop' | 'downloads' | 'documents' | 'this-pc' | 'disk';
 
 export interface ArchiveTabRecord {
   id: string;
@@ -74,6 +74,7 @@ export interface PersistedSettings {
   gpuCpuFallback: boolean;
   gpuAdaptiveBalance: boolean;
   multiGpuEnabled: boolean;
+  autoCheckUpdates: boolean;
 }
 
 const SETTINGS_STORAGE_KEY = 'zetazip.settings.v1';
@@ -133,6 +134,7 @@ export const DEFAULT_SETTINGS: PersistedSettings = {
   gpuCpuFallback: true,
   gpuAdaptiveBalance: true,
   multiGpuEnabled: false,
+  autoCheckUpdates: true,
 };
 
 function loadPersistedSettings(): PersistedSettings {
@@ -211,6 +213,10 @@ function loadPersistedSettings(): PersistedSettings {
         typeof p.multiGpuEnabled === 'boolean'
           ? p.multiGpuEnabled
           : DEFAULT_SETTINGS.multiGpuEnabled,
+      autoCheckUpdates:
+        typeof p.autoCheckUpdates === 'boolean'
+          ? p.autoCheckUpdates
+          : DEFAULT_SETTINGS.autoCheckUpdates,
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -315,6 +321,7 @@ function extractPersisted(state: PersistedSettings): PersistedSettings {
     gpuCpuFallback: state.gpuCpuFallback,
     gpuAdaptiveBalance: state.gpuAdaptiveBalance,
     multiGpuEnabled: state.multiGpuEnabled,
+    autoCheckUpdates: state.autoCheckUpdates,
   };
 }
 
@@ -340,12 +347,13 @@ const DEFAULT_DEMO_TABS: ArchiveTabRecord[] = isTauriRuntime()
 interface AppState extends PersistedSettings {
   activeNav: NavSection;
   activeQuickAccess: QuickAccessKind | null;
+  activeDiskPath: string | null;
   archiveTabs: ArchiveTabRecord[];
   activeArchiveTabId: string | null;
   isMaximized: boolean;
   runtimeMeta: AppRuntimeMeta;
   setActiveNav: (nav: NavSection) => void;
-  setActiveQuickAccess: (qa: QuickAccessKind | null) => void;
+  setActiveQuickAccess: (qa: QuickAccessKind | null, diskPath?: string | null) => void;
   openArchiveTab: (tab: Omit<ArchiveTabRecord, 'id'> & { id?: string }) => void;
   selectArchiveTab: (id: string) => void;
   closeArchiveTab: (id: string) => void;
@@ -373,6 +381,7 @@ interface AppState extends PersistedSettings {
   setGpuCpuFallback: (v: boolean) => void;
   setGpuAdaptiveBalance: (v: boolean) => void;
   setMultiGpuEnabled: (v: boolean) => void;
+  setAutoCheckUpdates: (v: boolean) => void;
   resetSettingsToDefault: () => void;
   customPresets: CustomCompressionPreset[];
   saveCustomPreset: (preset: Omit<CustomCompressionPreset, 'id'>) => CustomCompressionPreset;
@@ -413,11 +422,12 @@ export const useAppStore = create<AppState>((set) => {
     backupProfiles: initialBackupProfiles,
     activeNav: 'browse',
     activeQuickAccess: null,
+    activeDiskPath: null,
     archiveTabs: DEFAULT_DEMO_TABS,
     activeArchiveTabId: DEFAULT_DEMO_TABS[0]?.id ?? null,
     isMaximized: false,
     runtimeMeta: {
-      version: '1.7.0',
+      version: '1.8.0',
       platform: 'windows',
       arch: 'x86_64',
       threads: 8,
@@ -427,9 +437,10 @@ export const useAppStore = create<AppState>((set) => {
         activeNav,
         activeQuickAccess: activeNav === 'browse' ? state.activeQuickAccess : null,
       })),
-    setActiveQuickAccess: (activeQuickAccess) =>
+    setActiveQuickAccess: (activeQuickAccess, diskPath = null) =>
       set({
         activeQuickAccess,
+        activeDiskPath: diskPath ?? null,
         activeNav: 'browse',
       }),
     openArchiveTab: (tab) =>
@@ -507,6 +518,7 @@ export const useAppStore = create<AppState>((set) => {
     setGpuCpuFallback: (gpuCpuFallback) => updatePersisted({ gpuCpuFallback }),
     setGpuAdaptiveBalance: (gpuAdaptiveBalance) => updatePersisted({ gpuAdaptiveBalance }),
     setMultiGpuEnabled: (multiGpuEnabled) => updatePersisted({ multiGpuEnabled }),
+    setAutoCheckUpdates: (autoCheckUpdates) => updatePersisted({ autoCheckUpdates }),
     resetSettingsToDefault: () => {
       if (typeof window !== 'undefined') {
         try {

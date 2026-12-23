@@ -1,6 +1,6 @@
 [package]
 name = "zetazip"
-version = "1.7.0"
+version = "1.8.0"
 description = "ZetaZip — Fast, secure, modern file archiver and compressor"
 authors = ["ZetaZip Contributors"]
 edition = "2021"

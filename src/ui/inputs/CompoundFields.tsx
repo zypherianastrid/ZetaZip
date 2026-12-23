@@ -2,8 +2,8 @@ import React, { useId, useState } from 'react';
 import { Box } from '@/ui/primitives/Box';
 import { Stack } from '@/ui/primitives/Stack';
 import { Text } from '@/ui/primitives/Text';
-import { Icon } from '@/ui/primitives/Icon';
-import { IconButton } from './Button';
+import { Icon, type IconName } from '@/ui/primitives/Icon';
+import { Button, IconButton } from './Button';
 import { EditableSurface } from './TextField';
 import './Inputs.css';
 
@@ -163,6 +163,10 @@ export interface PathFieldProps {
   disabled?: boolean;
   onBrowse?: () => void;
   browseLabel?: string;
+  leadingIcon?: IconName;
+  prefixLabel?: string;
+  trailingBadge?: string;
+  separateBrowseButton?: boolean;
   'data-testid'?: string;
 }
 
@@ -174,36 +178,61 @@ export function PathField({
   error,
   disabled = false,
   onBrowse,
-  browseLabel = 'Pilih folder atau file',
+  browseLabel = 'Browse...',
+  leadingIcon,
+  prefixLabel,
+  trailingBadge,
+  separateBrowseButton = false,
   'data-testid': testId,
 }: PathFieldProps) {
   const labelId = useId();
   const errorId = useId();
 
-  return (
-    <Box className="ap-field-wrapper">
-      {label ? (
-        <Text id={labelId} variant="caption" tone="muted">
-          {label}
+  const fieldBox = (
+    <Box
+      className="ap-field-box"
+      style={{ flex: 1, minWidth: 0 }}
+      data-disabled={disabled ? 'true' : 'false'}
+      data-invalid={error ? 'true' : 'false'}
+    >
+      {leadingIcon ? (
+        <Icon name={leadingIcon} size={15} style={{ color: 'var(--text-muted)', flex: 'none' }} />
+      ) : null}
+      {prefixLabel ? (
+        <Text variant="caption" tone="muted" style={{ flex: 'none', whiteSpace: 'nowrap' }}>
+          {prefixLabel}
         </Text>
       ) : null}
-      <Box
-        className="ap-field-box"
-        data-disabled={disabled ? 'true' : 'false'}
-        data-invalid={error ? 'true' : 'false'}
-      >
-        <EditableSurface
-          value={value}
-          onChange={onChange}
-          placeholder={placeholder}
-          disabled={disabled}
-          style={{ fontFamily: 'var(--font-mono)' }}
-          ariaLabel={label ? undefined : placeholder}
-          ariaLabelledBy={label ? labelId : undefined}
-          ariaDescribedBy={error ? errorId : undefined}
-          ariaInvalid={Boolean(error)}
-          testId={testId}
-        />
+      <EditableSurface
+        value={value}
+        onChange={onChange}
+        placeholder={placeholder}
+        disabled={disabled}
+        style={{ fontFamily: 'var(--font-mono)', fontSize: '13px' }}
+        ariaLabel={label ? undefined : placeholder}
+        ariaLabelledBy={label ? labelId : undefined}
+        ariaDescribedBy={error ? errorId : undefined}
+        ariaInvalid={Boolean(error)}
+        testId={testId}
+      />
+      {trailingBadge ? (
+        <Box
+          as="span"
+          style={{
+            padding: '2px 8px',
+            borderRadius: '6px',
+            backgroundColor: 'var(--zz-raised)',
+            color: 'var(--zz-t2)',
+            fontFamily: 'var(--font-mono)',
+            fontSize: '11px',
+            fontWeight: 500,
+            flex: 'none',
+          }}
+        >
+          {trailingBadge}
+        </Box>
+      ) : null}
+      {!separateBrowseButton ? (
         <IconButton
           icon="folder"
           label={browseLabel}
@@ -212,7 +241,35 @@ export function PathField({
           data-testid={testId ? `${testId}-browse` : undefined}
           onClick={() => onBrowse?.()}
         />
-      </Box>
+      ) : null}
+    </Box>
+  );
+
+  return (
+    <Box className="ap-field-wrapper">
+      {label ? (
+        <Text id={labelId} variant="caption" tone="muted" weight="medium">
+          {label}
+        </Text>
+      ) : null}
+      {separateBrowseButton ? (
+        <Stack direction="row" align="center" gap="8px" style={{ width: '100%' }}>
+          {fieldBox}
+          <Button
+            size="md"
+            variant="secondary"
+            icon="folder"
+            disabled={disabled}
+            data-testid={testId ? `${testId}-browse` : undefined}
+            onClick={() => onBrowse?.()}
+            style={{ height: '36px' }}
+          >
+            {browseLabel}
+          </Button>
+        </Stack>
+      ) : (
+        fieldBox
+      )}
       {error ? (
         <Text id={errorId} variant="caption" tone="danger" role="alert">
           {error}

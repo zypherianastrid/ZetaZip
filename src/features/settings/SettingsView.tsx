@@ -31,9 +31,12 @@ import {
 } from '@/ipc/archive';
 import { pickFilesDialog } from '@/ipc/dialog';
 import {
+  checkAppUpdate,
+  downloadAndLaunchUpdate,
   getOsIntegrationStatus,
   setExplorerContextMenu as syncExplorerContextMenu,
   setFileAssociations as syncFileAssociations,
+  type UpdateCheckResult,
 } from '@/ipc/system';
 import { localizeError } from '@/i18n/errors';
 import { useT, type Locale } from '@/i18n/strings';
@@ -99,6 +102,7 @@ export function SettingsView() {
   const gpuCpuFallback = useAppStore((s) => s.gpuCpuFallback);
   const gpuAdaptiveBalance = useAppStore((s) => s.gpuAdaptiveBalance);
   const multiGpuEnabled = useAppStore((s) => s.multiGpuEnabled);
+  const autoCheckUpdates = useAppStore((s) => s.autoCheckUpdates);
   const runtimeMeta = useAppStore((s) => s.runtimeMeta);
   const backupProfiles = useAppStore((s) => s.backupProfiles);
   const addBackupProfile = useAppStore((s) => s.addBackupProfile);
@@ -128,6 +132,7 @@ export function SettingsView() {
   const setGpuCpuFallback = useAppStore((s) => s.setGpuCpuFallback);
   const setGpuAdaptiveBalance = useAppStore((s) => s.setGpuAdaptiveBalance);
   const setMultiGpuEnabled = useAppStore((s) => s.setMultiGpuEnabled);
+  const setAutoCheckUpdates = useAppStore((s) => s.setAutoCheckUpdates);
   const resetSettingsToDefault = useAppStore((s) => s.resetSettingsToDefault);
 
   const [osSupported, setOsSupported] = useState(true);
@@ -143,6 +148,10 @@ export function SettingsView() {
   const [backupRetentionDraft, setBackupRetentionDraft] = useState(5);
   const [updateManifestInput, setUpdateManifestInput] = useState('');
   const [updaterStatus, setUpdaterStatus] = useState('');
+  const [updateChecking, setUpdateChecking] = useState(false);
+  const [updateDownloading, setUpdateDownloading] = useState(false);
+  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -244,11 +253,7 @@ export function SettingsView() {
         justify="space-between"
         gap="12px"
         wrap="wrap"
-        style={{
-          padding: '18px 24px 14px',
-          borderBottom: '0.5px solid var(--zz-hair)',
-          flex: 'none',
-        }}
+        className="zz-page-header"
       >
         <Stack gap="4px">
           <Stack direction="row" align="center" gap="10px">
@@ -265,17 +270,26 @@ export function SettingsView() {
         </Stack>
         <Stack direction="row" align="center" gap="12px">
           <Stack direction="row" align="center" gap="6px" style={{ color: 'var(--status-success-fg)' }}>
-            <Icon name="cloud-check" size={16} />
+            <Box
+              aria-hidden="true"
+              style={{
+                width: '7px',
+                height: '7px',
+                borderRadius: '4px',
+                backgroundColor: 'var(--status-success-solid)',
+              }}
+            />
             <Text variant="caption" weight="medium" style={{ color: 'inherit' }}>
               {locale === 'en' ? 'Auto-saved' : 'Tersimpan otomatis'}
             </Text>
           </Stack>
           <Button
-            variant="danger"
+            variant="secondary"
             size="sm"
-            icon="trash"
+            icon="undo"
             onClick={() => setResetConfirmOpen(true)}
             data-testid="settings-reset-btn"
+            style={{ height: '34px' }}
           >
             {t.settings.resetButton}
           </Button>
@@ -283,7 +297,7 @@ export function SettingsView() {
       </Stack>
 
       <ScrollArea style={{ flex: 1 }}>
-        <Stack gap="0" style={{ paddingBottom: '12px' }}>
+        <Stack gap="14px" style={{ padding: '16px 24px 28px' }}>
           {/* 0. ZetaZip Brand & Identity Section */}
           <Box
             className="ap-card"
@@ -333,22 +347,26 @@ export function SettingsView() {
           <Box className="ap-card" style={{ padding: '20px' }}>
             <Stack gap="10px">
               <Stack direction="row" align="center" gap="8px" style={{ marginBottom: '4px' }}>
-                <Icon name="palette" size={16} style={{ color: 'var(--accent)' }} />
+                <Icon name="sliders" size={16} style={{ color: 'var(--zz-acc-ink)' }} />
                 <Text variant="title">
                   {t.settings.appearanceTitle}
                 </Text>
               </Stack>
 
-              <Box className="ap-setting-row">
-                <Stack direction="row" align="center" gap="8px" className="ap-setting-label">
-                  <Icon name="contrast" size={15} style={{ color: 'var(--text-muted)' }} />
-                  <Text variant="caption" weight="medium" tone="muted">
+              <Box className="ap-setting-row" style={{ gridTemplateColumns: 'minmax(200px, 1fr) auto' }}>
+                <Stack direction="row" align="center" gap="8px">
+                  <Icon name="contrast" size={16} style={{ color: 'var(--text-muted)' }} />
+                  <Text weight="medium" style={{ color: 'var(--zz-t1)', fontSize: '13px' }}>
                     {t.shell.themeLabel}
+                  </Text>
+                  <Text variant="caption" tone="muted">
+                    · {locale === 'en' ? 'Choose application theme' : 'Pilih tema aplikasi'}
                   </Text>
                 </Stack>
                 <SegmentedControl
                   value={theme}
                   onChange={setTheme}
+                  className="ap-pill-options"
                   data-testid="preview-theme"
                   options={THEMES.map((item) => ({
                     value: item.id,
@@ -358,16 +376,20 @@ export function SettingsView() {
                 />
               </Box>
 
-              <Box className="ap-setting-row">
-                <Stack direction="row" align="center" gap="8px" className="ap-setting-label">
-                  <Icon name="palette" size={15} style={{ color: 'var(--text-muted)' }} />
-                  <Text variant="caption" weight="medium" tone="muted">
+              <Box className="ap-setting-row" style={{ gridTemplateColumns: 'minmax(200px, 1fr) auto' }}>
+                <Stack direction="row" align="center" gap="8px">
+                  <Icon name="palette" size={16} style={{ color: 'var(--text-muted)' }} />
+                  <Text weight="medium" style={{ color: 'var(--zz-t1)', fontSize: '13px' }}>
                     {t.settings.accentLabel}
+                  </Text>
+                  <Text variant="caption" tone="muted">
+                    · {locale === 'en' ? 'Interface highlight color' : 'Warna sorotan antarmuka'}
                   </Text>
                 </Stack>
                 <SegmentedControl
                   value={accent}
                   onChange={setAccent}
+                  className="ap-pill-options"
                   data-testid="preview-accent"
                   options={ACCENTS.map((item) => ({
                     value: item.id,
@@ -377,16 +399,20 @@ export function SettingsView() {
                 />
               </Box>
 
-              <Box className="ap-setting-row">
-                <Stack direction="row" align="center" gap="8px" className="ap-setting-label">
-                  <Icon name="layers" size={15} style={{ color: 'var(--text-muted)' }} />
-                  <Text variant="caption" weight="medium" tone="muted">
-                    {t.shell.densityLabel}
+              <Box className="ap-setting-row" style={{ gridTemplateColumns: 'minmax(200px, 1fr) auto' }}>
+                <Stack direction="row" align="center" gap="8px">
+                  <Icon name="layers" size={16} style={{ color: 'var(--text-muted)' }} />
+                  <Text weight="medium" style={{ color: 'var(--zz-t1)', fontSize: '13px' }}>
+                    {locale === 'en' ? 'Interface density' : t.shell.densityLabel}
+                  </Text>
+                  <Text variant="caption" tone="muted">
+                    · {locale === 'en' ? 'Spacing of list items and cards' : 'Kerapatan daftar dan kartu'}
                   </Text>
                 </Stack>
                 <SegmentedControl
                   value={density}
                   onChange={setDensity}
+                  className="ap-pill-options"
                   data-testid="preview-density"
                   options={DENSITIES.map((item) => ({
                     value: item.id,
@@ -396,16 +422,20 @@ export function SettingsView() {
                 />
               </Box>
 
-              <Box className="ap-setting-row">
-                <Stack direction="row" align="center" gap="8px" className="ap-setting-label">
-                  <Icon name="speed" size={15} style={{ color: 'var(--text-muted)' }} />
-                  <Text variant="caption" weight="medium" tone="muted">
-                    {t.shell.motionLabel}
+              <Box className="ap-setting-row" style={{ gridTemplateColumns: 'minmax(200px, 1fr) auto' }}>
+                <Stack direction="row" align="center" gap="8px">
+                  <Icon name="speed" size={16} style={{ color: 'var(--text-muted)' }} />
+                  <Text weight="medium" style={{ color: 'var(--zz-t1)', fontSize: '13px' }}>
+                    {locale === 'en' ? 'Motion & animations' : t.shell.motionLabel}
+                  </Text>
+                  <Text variant="caption" tone="muted">
+                    · {locale === 'en' ? 'Transition and loading effects' : 'Efek transisi antarmuka'}
                   </Text>
                 </Stack>
                 <SegmentedControl<'standard' | 'reduced'>
                   value={reducedMotion ? 'reduced' : 'standard'}
                   onChange={(v) => setReducedMotion(v === 'reduced')}
+                  className="ap-pill-options"
                   options={[
                     { value: 'standard', label: 'Standard', testId: 'preview-motion-standard', icon: 'bolt' },
                     {
@@ -418,16 +448,20 @@ export function SettingsView() {
                 />
               </Box>
 
-              <Box className="ap-setting-row">
-                <Stack direction="row" align="center" gap="8px" className="ap-setting-label">
-                  <Icon name="language" size={15} style={{ color: 'var(--text-muted)' }} />
-                  <Text variant="caption" weight="medium" tone="muted">
+              <Box className="ap-setting-row" style={{ gridTemplateColumns: 'minmax(200px, 1fr) auto' }}>
+                <Stack direction="row" align="center" gap="8px">
+                  <Icon name="globe" size={16} style={{ color: 'var(--text-muted)' }} />
+                  <Text weight="medium" style={{ color: 'var(--zz-t1)', fontSize: '13px' }}>
                     {t.shell.langLabel}
+                  </Text>
+                  <Text variant="caption" tone="muted">
+                    · {locale === 'en' ? 'System display language' : 'Bahasa tampilan sistem'}
                   </Text>
                 </Stack>
                 <SegmentedControl
                   value={locale}
                   onChange={setLocale}
+                  className="ap-pill-options"
                   data-testid="preview-locale"
                   options={LOCALES.map((item) => ({
                     value: item.id,
@@ -443,7 +477,7 @@ export function SettingsView() {
           <Box className="ap-card" style={{ padding: '18px' }}>
             <Stack gap="14px">
               <Stack direction="row" align="center" gap="8px">
-                <Icon name="settings" size={16} style={{ color: 'var(--accent)' }} />
+                <Icon name="settings" size={16} style={{ color: 'var(--zz-acc-ink)' }} />
                 <Text variant="title">{t.settings.defaultsTitle}</Text>
               </Stack>
 
@@ -452,6 +486,9 @@ export function SettingsView() {
                   <PathField
                     label={t.settings.defaultExtractDirLabel}
                     value={defaultExtractDir}
+                    leadingIcon="folder"
+                    separateBrowseButton
+                    browseLabel="Browse..."
                     onChange={setDefaultExtractDir}
                     placeholder={t.settings.defaultExtractDirPlaceholder}
                     onBrowse={() =>
@@ -519,7 +556,7 @@ export function SettingsView() {
               <Stack direction="row" align="center" justify="space-between" wrap="wrap" gap="8px">
                 <Stack gap="2px">
                   <Stack direction="row" align="center" gap="8px">
-                    <Icon name="memory" size={16} style={{ color: 'var(--accent)' }} />
+                    <Icon name="memory" size={16} style={{ color: 'var(--zz-acc-ink)' }} />
                     <Text variant="title">
                       {locale === 'en'
                         ? 'Hardware Acceleration (Hybrid CPU + GPU)'
@@ -620,6 +657,7 @@ export function SettingsView() {
                 <Switch
                   checked={gpuCpuFallback}
                   onChange={setGpuCpuFallback}
+                  icon="cpu"
                   label={
                     locale === 'en'
                       ? 'Automatic CPU fallback (when GPU/codec unavailable)'
@@ -630,6 +668,7 @@ export function SettingsView() {
                 <Switch
                   checked={gpuAdaptiveBalance}
                   onChange={setGpuAdaptiveBalance}
+                  icon="speed"
                   label={
                     locale === 'en'
                       ? 'Adaptive CPU-GPU workload balancing (small/7z/RAR stay on CPU)'
@@ -640,6 +679,7 @@ export function SettingsView() {
                 <Switch
                   checked={multiGpuEnabled}
                   onChange={setMultiGpuEnabled}
+                  icon="layers"
                   label={
                     locale === 'en'
                       ? 'Multi-GPU acceleration (when multiple GPUs exist)'
@@ -652,18 +692,23 @@ export function SettingsView() {
           </Box>
 
           {/* 4. Safety & Confirmation Behavior */}
-          <Box className="ap-card" style={{ padding: '18px' }}>
+          <Box className="ap-card" style={{ padding: '18px 20px' }}>
             <Stack gap="12px">
-              <Text variant="title">{t.settings.safetyTitle}</Text>
+              <Stack direction="row" align="center" gap="8px">
+                <Icon name="shield" size={16} style={{ color: 'var(--zz-acc-ink)' }} />
+                <Text variant="title">{t.settings.safetyTitle}</Text>
+              </Stack>
               <Switch
                 checked={confirmDeleteOriginal}
                 onChange={setConfirmDeleteOriginal}
+                icon="trash"
                 label={t.settings.confirmDeleteOriginalLabel}
                 data-testid="settings-confirm-delete"
               />
               <Switch
                 checked={confirmClearHistory}
                 onChange={setConfirmClearHistory}
+                icon="history"
                 label={t.settings.confirmClearHistoryLabel}
                 data-testid="settings-confirm-history"
               />
@@ -671,24 +716,28 @@ export function SettingsView() {
               <Switch
                 checked={smartExtract}
                 onChange={setSmartExtract}
+                icon="sparkles"
                 label={t.settings.smartExtractLabel}
                 data-testid="settings-smart-extract"
               />
               <Switch
                 checked={eliminateDupRoot}
                 onChange={setEliminateDupRoot}
+                icon="folder"
                 label={t.settings.eliminateDupRootLabel}
                 data-testid="settings-elim-dup"
               />
               <Switch
                 checked={preserveZoneId}
                 onChange={setPreserveZoneId}
+                icon="lock"
                 label={t.settings.preserveZoneIdLabel}
                 data-testid="settings-zone-id"
               />
               <Switch
                 checked={openFolderAfterExtract}
                 onChange={setOpenFolderAfterExtract}
+                icon="folder-open"
                 label={t.settings.openFolderAfterExtractLabel}
                 data-testid="settings-open-after-extract"
               />
@@ -696,10 +745,13 @@ export function SettingsView() {
           </Box>
 
           {/* 4. Windows Explorer & File Associations */}
-          <Box className="ap-card" style={{ padding: '18px' }}>
+          <Box className="ap-card" style={{ padding: '18px 20px' }}>
             <Stack gap="12px">
               <Stack direction="row" align="center" justify="space-between">
-                <Text variant="title">{t.settings.systemTitle}</Text>
+                <Stack direction="row" align="center" gap="8px">
+                  <Icon name="desktop" size={16} style={{ color: 'var(--zz-acc-ink)' }} />
+                  <Text variant="title">{t.settings.systemTitle}</Text>
+                </Stack>
                 <Stack direction="row" gap="6px" align="center">
                   <Badge
                     tone={win11ShellAvailable ? 'success' : 'waiting'}
@@ -730,10 +782,11 @@ export function SettingsView() {
                   checked={explorerContextMenu}
                   disabled={!osSupported}
                   onChange={(v) => void handleToggleExplorerMenu(v)}
+                  icon="more"
                   label={t.settings.explorerMenuLabel}
                   data-testid="settings-explorer-menu"
                 />
-                <Text variant="caption" tone="muted">
+                <Text variant="caption" tone="muted" style={{ paddingLeft: '24px' }}>
                   {t.settings.explorerMenuDesc}
                 </Text>
               </Stack>
@@ -745,10 +798,11 @@ export function SettingsView() {
                   checked={fileAssociations}
                   disabled={!osSupported}
                   onChange={(v) => void handleToggleFileAssociations(v)}
+                  icon="archive-box"
                   label={t.settings.fileAssocLabel}
                   data-testid="settings-file-assoc"
                 />
-                <Text variant="caption" tone="muted">
+                <Text variant="caption" tone="muted" style={{ paddingLeft: '24px' }}>
                   {t.settings.fileAssocDesc}
                 </Text>
               </Stack>
@@ -756,11 +810,14 @@ export function SettingsView() {
           </Box>
 
           {/* 5. Scheduled Offline Backup */}
-          <Box className="ap-card" style={{ padding: '18px' }} data-testid="settings-backup-section">
+          <Box className="ap-card" style={{ padding: '18px 20px' }} data-testid="settings-backup-section">
             <Stack gap="12px">
-              <Text variant="title">
-                {locale === 'en' ? 'Scheduled Offline Backup' : 'Backup Terjadwal Offline'}
-              </Text>
+              <Stack direction="row" align="center" gap="8px">
+                <Icon name="calendar" size={16} style={{ color: 'var(--zz-acc-ink)' }} />
+                <Text variant="title">
+                  {locale === 'en' ? 'Scheduled Offline Backup' : 'Backup Terjadwal Offline'}
+                </Text>
+              </Stack>
               <Grid columns={2} gap="10px">
                 <TextField
                   label={locale === 'en' ? 'Profile Name' : 'Nama Profil'}
@@ -899,27 +956,182 @@ export function SettingsView() {
             </Stack>
           </Box>
 
-          {/* 6. Offline Signed Updater Verifier */}
-          <Box className="ap-card" style={{ padding: '18px' }} data-testid="settings-updater-section">
-            <Stack gap="10px">
-              <Stack direction="row" align="center" justify="space-between">
-                <Text variant="title">
-                  {locale === 'en' ? 'Signed Release Verifier (Offline)' : 'Verifikasi Pembaruan Ed25519'}
-                </Text>
-                <Badge tone="success" data-testid="settings-updater-status">
-                  {updaterStatus || `v${runtimeMeta.version} (Ready)`}
+          {/* 6. Auto Update (Live GitHub Releases + Offline Ed25519 Verifier) */}
+          <Box className="ap-card" style={{ padding: '18px 20px' }} data-testid="settings-updater-section">
+            <Stack gap="12px">
+              <Stack direction="row" align="center" justify="space-between" wrap="wrap" gap="8px">
+                <Stack direction="row" align="center" gap="8px">
+                  <Icon name="refresh" size={16} style={{ color: 'var(--zz-acc-ink)' }} />
+                  <Stack gap="1px">
+                    <Text variant="title">
+                      {locale === 'en' ? 'Auto Update & Release Verification' : 'Pembaruan Otomatis & Verifikasi Rilis'}
+                    </Text>
+                    <Text variant="caption" tone="muted">
+                      {locale === 'en'
+                        ? 'Check GitHub Releases directly and download signed Windows installers'
+                        : 'Periksa rilis terbaru GitHub secara langsung dan unduh installer Windows'}
+                    </Text>
+                  </Stack>
+                </Stack>
+                <Badge
+                  tone={
+                    updateError
+                      ? 'danger'
+                      : updateResult?.updateAvailable
+                        ? 'running'
+                        : 'success'
+                  }
+                  data-testid="settings-updater-status"
+                >
+                  {updateChecking
+                    ? locale === 'en' ? 'Checking…' : 'Memeriksa…'
+                    : updateError
+                      ? locale === 'en' ? 'Check failed' : 'Gagal memeriksa'
+                      : updateResult
+                        ? updateResult.updateAvailable
+                          ? `v${updateResult.latestVersion} ${locale === 'en' ? 'Available' : 'Tersedia'}`
+                          : `v${updateResult.currentVersion} · ${locale === 'en' ? 'Up to date' : 'Terbaru'}`
+                        : updaterStatus || `v${runtimeMeta.version} (Ready)`}
                 </Badge>
               </Stack>
+
+              <Switch
+                checked={autoCheckUpdates}
+                onChange={setAutoCheckUpdates}
+                icon="refresh"
+                label={
+                  locale === 'en'
+                    ? 'Automatically check for updates when ZetaZip starts'
+                    : 'Periksa pembaruan secara otomatis saat ZetaZip dibuka'
+                }
+                data-testid="settings-auto-update-toggle"
+              />
+
+              <Stack direction="row" gap="8px" wrap="wrap" align="center">
+                <Button
+                  size="sm"
+                  variant="primary"
+                  icon="refresh"
+                  loading={updateChecking}
+                  onClick={() => {
+                    void (async () => {
+                      setUpdateChecking(true);
+                      setUpdateError(null);
+                      try {
+                        const res = await checkAppUpdate(runtimeMeta.version);
+                        setUpdateResult(res);
+                        setUpdaterStatus(res.message);
+                        pushToast({
+                          tone: res.updateAvailable ? 'info' : 'success',
+                          title: res.updateAvailable
+                            ? locale === 'en'
+                              ? `Update v${res.latestVersion} available`
+                              : `Pembaruan v${res.latestVersion} tersedia`
+                            : locale === 'en'
+                              ? 'You are up to date'
+                              : 'ZetaZip sudah versi terbaru',
+                          description: res.message,
+                        });
+                      } catch (err) {
+                        const msg = err instanceof Error ? err.message : String(err);
+                        setUpdateError(msg);
+                        setUpdaterStatus(msg);
+                        pushToast({
+                          tone: 'danger',
+                          title: locale === 'en' ? 'Update check failed' : 'Gagal memeriksa pembaruan',
+                          description: msg,
+                        });
+                      } finally {
+                        setUpdateChecking(false);
+                      }
+                    })();
+                  }}
+                  data-testid="settings-check-update-btn"
+                >
+                  {locale === 'en' ? 'Check for Updates' : 'Periksa Pembaruan'}
+                </Button>
+
+                {updateResult?.updateAvailable && updateResult.installerUrl ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon="download"
+                    loading={updateDownloading}
+                    onClick={() => {
+                      void (async () => {
+                        setUpdateDownloading(true);
+                        try {
+                          const target = await downloadAndLaunchUpdate(
+                            updateResult.installerUrl!,
+                            updateResult.installerName || `ZetaZip_${updateResult.latestVersion}_x64-setup.exe`
+                          );
+                          pushToast({
+                            tone: 'success',
+                            title: locale === 'en' ? 'Installer launched' : 'Installer dijalankan',
+                            description: target,
+                          });
+                        } catch (err) {
+                          pushToast({
+                            tone: 'danger',
+                            title: locale === 'en' ? 'Download failed' : 'Gagal mengunduh',
+                            description: String(err),
+                          });
+                        } finally {
+                          setUpdateDownloading(false);
+                        }
+                      })();
+                    }}
+                    data-testid="settings-download-update-btn"
+                  >
+                    {locale === 'en'
+                      ? `Download & Install v${updateResult.latestVersion}`
+                      : `Unduh & Pasang v${updateResult.latestVersion}`}
+                  </Button>
+                ) : null}
+
+                {updateResult?.releaseUrl ? (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon="external-link"
+                    onClick={() => {
+                      window.open(updateResult.releaseUrl, '_blank', 'noopener,noreferrer');
+                    }}
+                    data-testid="settings-open-release-btn"
+                  >
+                    {locale === 'en' ? 'View Release Notes' : 'Lihat Catatan Rilis'}
+                  </Button>
+                ) : null}
+              </Stack>
+
+              {updateError ? (
+                <Banner
+                  tone="danger"
+                  title={locale === 'en' ? 'Unable to check updates' : 'Tidak dapat memeriksa pembaruan'}
+                  description={updateError}
+                />
+              ) : updateResult ? (
+                <Banner
+                  tone={updateResult.updateAvailable ? 'info' : 'success'}
+                  title={updateResult.releaseName}
+                  description={updateResult.message}
+                  data-testid="settings-updater-banner"
+                />
+              ) : null}
+
+              <Divider />
+
               <TextField
-                label={locale === 'en' ? 'Release manifest JSON (optional offline package)' : 'JSON manifest rilis (opsional offline)'}
+                label={locale === 'en' ? 'Offline Ed25519 release manifest JSON (optional)' : 'JSON manifest rilis Ed25519 offline (opsional)'}
                 value={updateManifestInput}
                 onChange={setUpdateManifestInput}
-                placeholder='{"version":"1.7.0","downloadUrl":"...","publicKeyHex":"...","signatureHex":"..."}'
+                placeholder='{"version":"1.8.0","downloadUrl":"...","publicKeyHex":"...","signatureHex":"..."}'
               />
               <Stack direction="row" gap="8px">
                 <Button
                   size="sm"
                   variant="secondary"
+                  icon="shield"
                   onClick={() => {
                     void (async () => {
                       if (!updateManifestInput.trim() || !isTauriRuntime()) {

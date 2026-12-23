@@ -4,6 +4,7 @@ pub mod io_helpers;
 pub mod iso_engine;
 pub mod perf;
 pub mod rar_engine;
+pub mod repair;
 pub mod sevenz_engine;
 pub mod single_engine;
 pub mod split_volume;

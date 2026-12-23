@@ -16,9 +16,9 @@
   .ap-checkbox-box {
     width: 16px;
     height: 16px;
-    border-radius: 6px;
-    background-color: var(--zz-search-bg);
-    border: 0;
+    border-radius: 5px;
+    background-color: var(--zz-input-bg);
+    border: 1px solid var(--zz-input-border);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -92,7 +92,7 @@
     opacity: 1;
   }
 
-  /* Switch - matches Main.dc.html .sw (34x20px) */
+  /* Pill Switch matching Design-Baru (40x22px pill) */
   .ap-switch-row {
     display: flex;
     align-items: center;
@@ -109,9 +109,9 @@
 
   .ap-switch-track {
     width: 40px;
-    height: 20px;
-    border-radius: 7px;
-    background-color: var(--zz-search-bg);
+    height: 22px;
+    border-radius: 11px;
+    background-color: var(--zz-switch-off-bg);
     border: 0;
     position: relative;
     flex: none;
@@ -131,21 +131,22 @@
     position: absolute;
     left: 2px;
     top: 2px;
-    width: 16px;
-    height: 16px;
-    border-radius: 5px;
-    background-color: var(--text-muted);
+    width: 18px;
+    height: 18px;
+    border-radius: 9px;
+    background-color: var(--zz-switch-off-thumb);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.16);
     transform: translateX(0);
     transition: transform var(--duration-base) var(--ease-spring),
       background-color var(--duration-fast) var(--ease-standard);
   }
 
   .ap-switch-track[data-checked='true'] .ap-switch-thumb {
-    width: 16px;
-    height: 16px;
+    width: 18px;
+    height: 18px;
     top: 2px;
     left: 2px;
-    background-color: var(--accent-contrast);
-    transform: translateX(20px);
+    background-color: #ffffff;
+    transform: translateX(18px);
   }
 }

@@ -159,6 +159,31 @@ export async function testArchiveJob(
   });
 }
 
+export interface RepairArchiveResult {
+  sourcePath: string;
+  outputPath: string;
+  strategy: string;
+  recoveredEntries: number;
+  skippedEntries: number;
+  salvagedPartialEntries: number;
+  recoveredBytes: number;
+  notes: string[];
+}
+
+export async function repairArchive(
+  archivePath: string,
+  outputPath?: string,
+  limits?: SecurityLimits,
+  password?: string
+): Promise<RepairArchiveResult> {
+  return invoke<RepairArchiveResult>('repair_archive', {
+    archivePath,
+    outputPath: outputPath ?? null,
+    limits: limits ?? null,
+    password: password ?? null,
+  });
+}
+
 export async function listArchive(
   archivePath: string,
   limits?: SecurityLimits,

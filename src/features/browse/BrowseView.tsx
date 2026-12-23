@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArchiveFormatIcon,
   Badge,
   Banner,
   Box,
@@ -9,6 +10,7 @@ import {
   DataTable,
   DropZone,
   EmptyState,
+  FileTypeIcon,
   Icon,
   IconButton,
   ImageView,
@@ -20,7 +22,7 @@ import {
   Text,
   TextField,
   TreeView,
-  ZetaRibbonMark,
+  ZetaAppIconTile,
   useToastStore,
   type DataTableColumn,
   type IconName,
@@ -28,6 +30,7 @@ import {
 } from '@/ui';
 import {
   addArchiveEntries,
+  createArchiveJob,
   deleteArchiveEntries,
   encryptArchiveWithPassword,
   extractArchiveJob,
@@ -35,17 +38,22 @@ import {
   listArchive,
   previewArchiveEntry,
   renameArchiveEntry,
+  repairArchive,
   setArchiveComment as saveArchiveCommentIpc,
   testArchiveJob,
   type ArchiveEntryInfo,
+  type ArchiveFormatKind,
   type EntryPreview,
 } from '@/ipc/archive';
 import { copyTextToClipboard, pickFilesDialog } from '@/ipc/dialog';
 import {
   getQuickAccessDirs,
   listLocalDirectory,
+  listSystemDisks,
+  revealInExplorer,
   type LocalDirEntry,
   type LocalDirListing,
+  type SystemDiskInfo,
 } from '@/ipc/system';
 import { localizeError } from '@/i18n/errors';
 import { useT } from '@/i18n/strings';
@@ -414,12 +422,35 @@ function getDirectChildren(entries: ArchiveEntryInfo[], currentFolder: string): 
   return Array.from(map.values());
 }
 
+const CONTEXT_COMPRESS_FORMATS: {
+  id: ArchiveFormatKind;
+  label: string;
+  ext: string;
+  singleFileOnly?: boolean;
+}[] = [
+  { id: 'zip', label: 'ZIP (.zip)', ext: 'zip' },
+  { id: 'sevenZ', label: '7-Zip (.7z)', ext: '7z' },
+  { id: 'rar', label: 'RAR5 (.rar)', ext: 'rar' },
+  { id: 'iso', label: 'ISO (.iso)', ext: 'iso' },
+  { id: 'tar', label: 'TAR (.tar)', ext: 'tar' },
+  { id: 'tarGz', label: 'TAR.GZ (.tar.gz)', ext: 'tar.gz' },
+  { id: 'tarBz2', label: 'TAR.BZ2 (.tar.bz2)', ext: 'tar.bz2' },
+  { id: 'tarXz', label: 'TAR.XZ (.tar.xz)', ext: 'tar.xz' },
+  { id: 'tarZst', label: 'TAR.ZST (.tar.zst)', ext: 'tar.zst' },
+  { id: 'gz', label: 'GZip (.gz)', ext: 'gz', singleFileOnly: true },
+  { id: 'bz2', label: 'BZip2 (.bz2)', ext: 'bz2', singleFileOnly: true },
+  { id: 'xz', label: 'XZ (.xz)', ext: 'xz', singleFileOnly: true },
+  { id: 'zst', label: 'Zstandard (.zst)', ext: 'zst', singleFileOnly: true },
+  { id: 'lz4', label: 'LZ4 (.lz4)', ext: 'lz4', singleFileOnly: true },
+];
+
 export interface BrowseViewProps {
   active?: boolean;
   externalArchivePath?: string | null;
   onConsumeExternalArchive?: () => void;
   onOpenInCreate?: (paths: string[]) => void;
   onOpenInExtract?: (archivePath: string) => void;
+  onOpenChecksum?: (filePath: string) => void;
 }
 
 export function BrowseView({
@@ -428,10 +459,12 @@ export function BrowseView({
   onConsumeExternalArchive,
   onOpenInCreate,
   onOpenInExtract,
+  onOpenChecksum,
 }: BrowseViewProps) {
   const locale = useAppStore((s) => s.locale);
   const preserveZoneId = useAppStore((s) => s.preserveZoneId);
   const activeQuickAccess = useAppStore((s) => s.activeQuickAccess);
+  const activeDiskPath = useAppStore((s) => s.activeDiskPath);
   const archiveTabs = useAppStore((s) => s.archiveTabs);
   const activeArchiveTabId = useAppStore((s) => s.activeArchiveTabId);
   const openArchiveTab = useAppStore((s) => s.openArchiveTab);
@@ -473,6 +506,7 @@ export function BrowseView({
   const [localSelectedPath, setLocalSelectedPath] = useState<string | null>(null);
   const [quickAccessListing, setQuickAccessListing] = useState<LocalDirListing | null>(null);
   const [quickAccessSelected, setQuickAccessSelected] = useState<string | null>(null);
+  const [systemDisks, setSystemDisks] = useState<SystemDiskInfo[]>([]);
 
   const [preview, setPreview] = useState<EntryPreview | null>(null);
   const [loadingPreview, setLoadingPreview] = useState(false);
@@ -482,6 +516,12 @@ export function BrowseView({
     x: 0,
     y: 0,
   });
+  const [localCtxMenu, setLocalCtxMenu] = useState<{
+    open: boolean;
+    x: number;
+    y: number;
+    entry: LocalDirEntry | null;
+  }>({ open: false, x: 0, y: 0, entry: null });
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameDraft, setRenameDraft] = useState('');
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -511,7 +551,7 @@ export function BrowseView({
         setEntries(DEMO_BRAND_ASSETS_ENTRIES);
         resetNavigation('design/logos');
         setSelectedPath('design/logos/zeta-app-icon-1024.png');
-        setFocusedPath('design/logos/zeta-app-icon-256.png');
+        setFocusedPath(null);
         return;
       }
       if (path === 'demo://invoices-2026.7z') {
@@ -604,13 +644,40 @@ export function BrowseView({
     }
   }, [externalArchivePath, loadArchiveEntries, onConsumeExternalArchive, openArchiveTab]);
 
-  // Load OS Quick Access directory when user clicks Desktop / Downloads / Documents in sidebar
+  // Load OS Quick Access directory, disk root, or This PC drives
   useEffect(() => {
     if (!activeQuickAccess) {
       setQuickAccessListing(null);
       return;
     }
     let cancelled = false;
+    if (activeQuickAccess === 'this-pc') {
+      setQuickAccessListing(null);
+      setQuickAccessSelected(null);
+      void listSystemDisks()
+        .then((disks) => {
+          if (!cancelled) setSystemDisks(disks);
+        })
+        .catch(() => {});
+      return () => {
+        cancelled = true;
+      };
+    }
+    if (activeQuickAccess === 'disk' && activeDiskPath) {
+      void listLocalDirectory(activeDiskPath)
+        .then((listing) => {
+          if (!cancelled) {
+            setQuickAccessListing(listing);
+            setQuickAccessSelected(null);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setQuickAccessListing(null);
+        });
+      return () => {
+        cancelled = true;
+      };
+    }
     void getQuickAccessDirs()
       .then((dirs) => {
         const dirPath =
@@ -624,7 +691,7 @@ export function BrowseView({
       .then((listing) => {
         if (!cancelled) {
           setQuickAccessListing(listing);
-          setQuickAccessSelected(listing.entries[0]?.path ?? null);
+          setQuickAccessSelected(null);
         }
       })
       .catch(() => {
@@ -633,7 +700,7 @@ export function BrowseView({
     return () => {
       cancelled = true;
     };
-  }, [activeQuickAccess]);
+  }, [activeQuickAccess, activeDiskPath]);
 
   const selectedEntry = useMemo(
     () => entries.find((e) => e.path === selectedPath) ?? null,
@@ -1284,8 +1351,8 @@ export function BrowseView({
         sortable: true,
         sortValue: (r) => r.name,
         render: (r) => (
-          <Stack direction="row" align="center" gap="8px">
-            <Icon name={r.isDir ? 'folder' : isArchiveFileName(r.name) ? 'archive-box' : 'file'} size={16} />
+          <Stack direction="row" align="center" gap="10px">
+            <FileTypeIcon name={r.name} isDir={r.isDir} size={16} />
             <Text truncate>{r.name}</Text>
           </Stack>
         ),
@@ -1293,7 +1360,7 @@ export function BrowseView({
       {
         key: 'size',
         header: locale === 'en' ? 'Size' : 'Ukuran',
-        width: 110,
+        width: 120,
         render: (r) => (
           <Text variant="mono" tone="muted">
             {r.isDir ? 'Folder' : formatBytes(r.sizeBytes, locale)}
@@ -1304,30 +1371,546 @@ export function BrowseView({
     [locale]
   );
 
-  // Quick Access OS Directory Browser View
+    const handleOpenLocalEntry = (entry: LocalDirEntry) => {
+      if (entry.isDir) {
+        setQuickAccessSelected(null);
+        void listLocalDirectory(entry.path).then(setQuickAccessListing);
+        return;
+      }
+      if (isArchiveFileName(entry.name)) {
+        setActiveQuickAccess(null);
+        openArchiveTab({ path: entry.path, name: entry.name, encrypted: false });
+        void loadArchiveEntries(entry.path);
+        return;
+      }
+      void revealInExplorer(entry.path);
+    };
+
+    const handleQuickCompressLocal = async (entry: LocalDirEntry, format: ArchiveFormatKind, ext: string) => {
+      const { dir, name } = splitPathDirAndName(entry.path);
+      const stem = entry.isDir ? name : name.replace(/\.[^.]+$/, '') || name;
+      const sep = dir.endsWith('\\') || dir.endsWith('/') ? '' : '\\';
+      const outPath = `${dir}${sep}${stem}.${ext}`;
+
+      if (!isTauriRuntime()) {
+        pushToast({
+          tone: 'success',
+          title: locale === 'en' ? `Compressed to .${ext}` : `Dikompres ke .${ext}`,
+          description: outPath,
+        });
+        return;
+      }
+
+      try {
+        await createArchiveJob(
+          {
+            sources: [entry.path],
+            outputPath: outPath,
+            format,
+            level: 5,
+            method: 'auto',
+            threads: 0,
+            includePatterns: [],
+            excludePatterns: [],
+            ignoreHidden: false,
+            deleteSourceAfter: false,
+            password: null,
+            encryptFilenames: false,
+            solidArchive: format === 'sevenZ',
+            dictionarySizeMb: 16,
+            splitVolumeBytes: 0,
+          },
+          (ev) => {
+            upsertEvent(ev);
+            if (ev.status === 'completed') {
+              pushToast({
+                tone: 'success',
+                title: locale === 'en' ? `Created ${stem}.${ext}` : `Berhasil membuat ${stem}.${ext}`,
+                description: ev.outputPath ?? outPath,
+              });
+              if (quickAccessListing?.currentDir) {
+                void listLocalDirectory(quickAccessListing.currentDir).then(setQuickAccessListing);
+              }
+            } else if (ev.status === 'failed' && ev.error) {
+              const loc = localizeError(ev.error, locale);
+              pushToast({ tone: 'danger', title: loc.title, description: loc.description });
+            }
+          }
+        );
+        pushToast({
+          tone: 'info',
+          title: locale === 'en' ? `Compressing to .${ext}…` : `Mengompres ke .${ext}…`,
+          description: `${stem}.${ext}`,
+        });
+      } catch (err) {
+        const loc = localizeError(err, locale);
+        pushToast({ tone: 'danger', title: loc.title, description: loc.description });
+      }
+    };
+
+    const handleLocalExtractHere = async (entry: LocalDirEntry) => {
+      const targetDir = proposeExtractFolder(entry.path, 'here', '');
+      if (!isTauriRuntime()) {
+        pushToast({
+          tone: 'success',
+          title: t.extract.doneTitle,
+          description: targetDir,
+        });
+        return;
+      }
+      try {
+        await extractArchiveJob(
+          {
+            archivePath: entry.path,
+            outputDir: targetDir,
+            selectedEntries: null,
+            conflictPolicy: 'rename',
+            preserveTimestamps: true,
+            limits: {
+              maxEntries: 100_000,
+              maxTotalUncompressedBytes: 16 * 1024 * 1024 * 1024,
+              maxCompressionRatio: 100,
+            },
+            password: null,
+            smartExtract: false,
+            eliminateDupRoot: true,
+            preserveZoneId,
+          },
+          (ev) => {
+            upsertEvent(ev);
+            if (ev.status === 'completed') {
+              pushToast({ tone: 'success', title: t.extract.doneTitle, description: ev.outputPath ?? targetDir });
+              if (quickAccessListing?.currentDir) {
+                void listLocalDirectory(quickAccessListing.currentDir).then(setQuickAccessListing);
+              }
+            } else if (ev.status === 'failed' && ev.error) {
+              const loc = localizeError(ev.error, locale);
+              pushToast({ tone: 'danger', title: loc.title, description: loc.description });
+            }
+          }
+        );
+      } catch (err) {
+        const loc = localizeError(err, locale);
+        pushToast({ tone: 'danger', title: loc.title, description: loc.description });
+      }
+    };
+
+    const handleLocalTest = async (entry: LocalDirEntry) => {
+      if (!isTauriRuntime()) {
+        pushToast({
+          tone: 'success',
+          title: locale === 'en' ? 'Integrity verified' : 'Integritas valid',
+          description: entry.name,
+        });
+        return;
+      }
+      try {
+        await testArchiveJob(entry.path, (ev) => {
+          upsertEvent(ev);
+          if (ev.status === 'completed') {
+            pushToast({
+              tone: 'success',
+              title: locale === 'en' ? 'Integrity verified' : 'Integritas valid',
+              description: entry.name,
+            });
+          } else if (ev.status === 'failed' && ev.error) {
+            const loc = localizeError(ev.error, locale);
+            pushToast({ tone: 'danger', title: loc.title, description: loc.description });
+          }
+        });
+      } catch (err) {
+        const loc = localizeError(err, locale);
+        pushToast({ tone: 'danger', title: loc.title, description: loc.description });
+      }
+    };
+
+    const handleLocalRepair = async (path: string) => {
+      if (!isTauriRuntime()) {
+        pushToast({
+          tone: 'success',
+          title: locale === 'en' ? 'Archive repaired' : 'Arsip diperbaiki',
+          description: `${path}.repaired.zip`,
+        });
+        return;
+      }
+      try {
+        const res = await repairArchive(path);
+        pushToast({
+          tone: res.skippedEntries > 0 ? 'warning' : 'success',
+          title: locale === 'en' ? 'Archive repaired' : 'Arsip diperbaiki',
+          description: `${res.recoveredEntries} ${locale === 'en' ? 'entries recovered' : 'entri dipulihkan'} → ${splitPathDirAndName(res.outputPath).name}`,
+        });
+        if (quickAccessListing?.currentDir) {
+          void listLocalDirectory(quickAccessListing.currentDir).then(setQuickAccessListing);
+        }
+      } catch (err) {
+        const loc = localizeError(err, locale);
+        pushToast({ tone: 'danger', title: loc.title, description: loc.description });
+      }
+    };
+
+    const buildLocalContextItems = (entry: LocalDirEntry | null) => {
+      if (!entry) return [];
+      const isArch = !entry.isDir && isArchiveFileName(entry.name);
+      const compressChildren = CONTEXT_COMPRESS_FORMATS.filter(
+        (fmt) => !fmt.singleFileOnly || !entry.isDir
+      ).map((fmt) => ({
+        id: `compress-${fmt.id}`,
+        label: fmt.label,
+        leading: <ArchiveFormatIcon format={fmt.id} size={18} />,
+        onSelect: () => void handleQuickCompressLocal(entry, fmt.id, fmt.ext),
+      }));
+
+      return [
+        ...(entry.isDir || isArch
+          ? [
+              {
+                id: 'open',
+                label: entry.isDir
+                  ? locale === 'en' ? 'Open folder' : 'Buka folder'
+                  : locale === 'en' ? 'Open in ZetaZip' : 'Buka di ZetaZip',
+                icon: (entry.isDir ? 'folder-open' : 'archive-box') as IconName,
+                onSelect: () => handleOpenLocalEntry(entry),
+              },
+            ]
+          : []),
+        ...(isArch
+          ? [
+              {
+                id: 'extract-here',
+                label: locale === 'en' ? 'Extract here' : 'Ekstrak di sini',
+                icon: 'extract' as IconName,
+                dividerBefore: true,
+                onSelect: () => void handleLocalExtractHere(entry),
+              },
+              {
+                id: 'extract-to',
+                label: locale === 'en' ? 'Extract to…' : 'Ekstrak ke…',
+                icon: 'folder-plus' as IconName,
+                onSelect: () => onOpenInExtract?.(entry.path),
+              },
+              {
+                id: 'test',
+                label: 'Test',
+                icon: 'shield' as IconName,
+                onSelect: () => void handleLocalTest(entry),
+              },
+              {
+                id: 'repair',
+                label: 'Repair',
+                icon: 'wrench' as IconName,
+                onSelect: () => void handleLocalRepair(entry.path),
+              },
+            ]
+          : []),
+        {
+          id: 'compress',
+          label: locale === 'en' ? 'Compress to' : 'Kompres ke',
+          icon: 'compress' as IconName,
+          dividerBefore: entry.isDir || isArch,
+          children: compressChildren,
+        },
+        {
+          id: 'compress-options',
+          label: locale === 'en' ? 'Compress with options…' : 'Kompres dengan opsi…',
+          icon: 'plus' as IconName,
+          onSelect: () => onOpenInCreate?.([entry.path]),
+        },
+        ...(!entry.isDir
+          ? [
+              {
+                id: 'checksum',
+                label: locale === 'en' ? 'Compute Checksum (SHA-256)' : 'Hitung Checksum (SHA-256)',
+                icon: 'shield' as IconName,
+                dividerBefore: true,
+                onSelect: () => onOpenChecksum?.(entry.path),
+              },
+            ]
+          : []),
+        {
+          id: 'reveal',
+          label: locale === 'en' ? 'Reveal in Explorer' : 'Tampilkan di Explorer',
+          icon: 'folder' as IconName,
+          dividerBefore: entry.isDir,
+          onSelect: () => void revealInExplorer(entry.path),
+        },
+        {
+          id: 'copy-path',
+          label: locale === 'en' ? 'Copy path' : 'Salin path',
+          icon: 'copy' as IconName,
+          onSelect: () => {
+            void copyTextToClipboard(entry.path);
+            pushToast({
+              tone: 'info',
+              title: locale === 'en' ? 'Path copied' : 'Path disalin',
+              description: entry.path,
+            });
+          },
+        },
+      ];
+    };
+
+  // Built-in ZetaZip File Explorer (This PC — opened by top bar + button or Quick Access)
+  if (activeQuickAccess === 'this-pc') {
+    return (
+      <Box className="zz-browse-layout" data-testid="browse-explorer-this-pc">
+        <Box className="zz-browse-main" style={{ padding: '20px 24px', overflow: 'hidden' }}>
+          <ScrollArea style={{ flex: 1 }}>
+            <Stack gap="20px" style={{ paddingBottom: '20px' }}>
+              <Stack direction="row" align="center" justify="space-between" gap="12px">
+                <Stack gap="2px">
+                  <Text as="h1" variant="h1">
+                    {locale === 'en' ? 'This PC' : 'PC Ini'}
+                  </Text>
+                  <Text tone="muted">
+                    {locale === 'en'
+                      ? 'Browse local drives, folders, and open archives directly inside ZetaZip'
+                      : 'Jelajahi disk, folder lokal, dan buka arsip langsung di dalam ZetaZip'}
+                  </Text>
+                </Stack>
+                <Button
+                  size="md"
+                  variant="primary"
+                  icon="folder-open"
+                  onClick={() => void handleOpenPicker()}
+                  data-testid="explorer-open-archive-btn"
+                >
+                  {t.browse.pickArchive}
+                </Button>
+              </Stack>
+
+              {/* Quick Access Folders */}
+              <Stack gap="10px">
+                <Text variant="caption" weight="semibold" tone="muted" style={{ letterSpacing: '0.04em', textTransform: 'uppercase' }}>
+                  {t.nav.quickAccessSection}
+                </Text>
+                <Box
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
+                    gap: '12px',
+                  }}
+                >
+                  {(
+                    [
+                      { id: 'desktop', label: t.nav.desktop, icon: 'desktop' as const, color: '#0284c7' },
+                      { id: 'downloads', label: t.nav.downloads, icon: 'download' as const, color: '#0d9488' },
+                      { id: 'documents', label: t.nav.documents, icon: 'file-text' as const, color: '#64748b' },
+                    ] as const
+                  ).map((item) => (
+                    <Box
+                      key={item.id}
+                      role="button"
+                      tabIndex={0}
+                      className="ap-card"
+                      data-testid={`explorer-qa-card-${item.id}`}
+                      onClick={() => setActiveQuickAccess(item.id, null)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setActiveQuickAccess(item.id, null);
+                        }
+                      }}
+                      style={{
+                        padding: '14px 16px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '12px',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <Box
+                        style={{
+                          width: '38px',
+                          height: '38px',
+                          borderRadius: '9px',
+                          backgroundColor: 'var(--zz-raised)',
+                          color: item.color,
+                          display: 'grid',
+                          placeItems: 'center',
+                          flex: 'none',
+                        }}
+                      >
+                        <Icon name={item.icon} size={18} />
+                      </Box>
+                      <Stack gap="1px" style={{ minWidth: 0 }}>
+                        <Text weight="semibold" truncate>
+                          {item.label}
+                        </Text>
+                        <Text variant="caption" tone="muted">
+                          {locale === 'en' ? 'System folder' : 'Folder sistem'}
+                        </Text>
+                      </Stack>
+                    </Box>
+                  ))}
+                </Box>
+              </Stack>
+
+              {/* Mounted Drives / Disks */}
+              <Stack gap="10px">
+                <Text variant="caption" weight="semibold" tone="muted" style={{ letterSpacing: '0.04em', textTransform: 'uppercase' }}>
+                  {locale === 'en' ? 'Devices & Drives' : 'Perangkat & Disk'}
+                </Text>
+                <Box
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
+                    gap: '12px',
+                  }}
+                >
+                  {systemDisks.map((disk) => {
+                    const used = Math.max(0, disk.totalBytes - disk.freeBytes);
+                    const pct = disk.totalBytes > 0 ? Math.min(100, Math.round((used / disk.totalBytes) * 100)) : 0;
+                    return (
+                      <Box
+                        key={disk.rootPath}
+                        role="button"
+                        tabIndex={0}
+                        className="ap-card"
+                        data-testid={`explorer-disk-card-${disk.letter.replace(':', '')}`}
+                        onClick={() => setActiveQuickAccess('disk', disk.rootPath)}
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          setLocalCtxMenu({
+                            open: true,
+                            x: e.clientX,
+                            y: e.clientY,
+                            entry: {
+                              name: `${disk.label} (${disk.letter})`,
+                              path: disk.rootPath,
+                              isDir: true,
+                              sizeBytes: disk.totalBytes,
+                            },
+                          });
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setActiveQuickAccess('disk', disk.rootPath);
+                          }
+                        }}
+                        style={{
+                          padding: '16px',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '10px',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <Stack direction="row" align="center" gap="12px">
+                          <Box
+                            style={{
+                              width: '40px',
+                              height: '40px',
+                              borderRadius: '9px',
+                              backgroundColor: 'var(--zz-acc-bg)',
+                              color: 'var(--zz-acc-ink)',
+                              display: 'grid',
+                              placeItems: 'center',
+                              flex: 'none',
+                            }}
+                          >
+                            <Icon name="hard-drive" size={20} />
+                          </Box>
+                          <Stack gap="1px" style={{ minWidth: 0, flex: 1 }}>
+                            <Text weight="semibold" truncate>
+                              {`${disk.label} (${disk.letter})`}
+                            </Text>
+                            <Text variant="caption" tone="muted">
+                              {disk.totalBytes > 0
+                                ? `${formatBytes(disk.freeBytes, locale)} ${locale === 'en' ? 'free of' : 'kosong dari'} ${formatBytes(disk.totalBytes, locale)}`
+                                : disk.driveType}
+                            </Text>
+                          </Stack>
+                        </Stack>
+                        {disk.totalBytes > 0 ? (
+                          <Box
+                            style={{
+                              height: '6px',
+                              borderRadius: '4px',
+                              backgroundColor: 'var(--zz-raised)',
+                              overflow: 'hidden',
+                            }}
+                          >
+                            <Box
+                              style={{
+                                height: '100%',
+                                width: `${pct}%`,
+                                borderRadius: '4px',
+                                backgroundColor: pct > 90 ? 'var(--status-danger-solid)' : 'var(--accent)',
+                              }}
+                            />
+                          </Box>
+                        ) : null}
+                      </Box>
+                    );
+                  })}
+                </Box>
+              </Stack>
+            </Stack>
+          </ScrollArea>
+        </Box>
+        <ContextMenu
+          open={localCtxMenu.open}
+          x={localCtxMenu.x}
+          y={localCtxMenu.y}
+          onClose={() => setLocalCtxMenu((m) => ({ ...m, open: false }))}
+          data-testid="browse-local-context-menu"
+          items={buildLocalContextItems(localCtxMenu.entry)}
+        />
+      </Box>
+    );
+  }
+
+  // Quick Access / Disk OS Directory Browser View (table fills 100% height down to bottom)
   if (activeQuickAccess) {
     return (
       <Box className="zz-browse-layout" data-testid="browse-view">
-        <Box className="zz-browse-main" style={{ padding: '16px 20px' }}>
-          <Stack gap="12px" flex={1} style={{ minHeight: 0 }}>
-            <Stack direction="row" align="center" justify="space-between" gap="12px">
-              <Stack gap="2px">
-                <Text as="h1" variant="h2">
+        <Box
+          className="zz-browse-main"
+          style={{ padding: '16px 20px 14px', overflow: 'hidden' }}
+          onMouseDown={(e) => {
+            if (e.button !== 0) return;
+            const target = e.target as HTMLElement | null;
+            if (
+              !target?.closest('[role="row"]') &&
+              !target?.closest('[role="button"]') &&
+              !target?.closest('[role="menu"]') &&
+              !target?.closest('[role="menuitem"]')
+            ) {
+              setQuickAccessSelected(null);
+            }
+          }}
+        >
+          <Stack gap="12px" flex={1} style={{ minHeight: 0, overflow: 'hidden' }}>
+            <Stack direction="row" align="center" justify="space-between" gap="12px" style={{ flex: 'none' }}>
+              <Stack gap="2px" style={{ minWidth: 0, flex: 1 }}>
+                <Text as="h1" variant="h2" truncate>
                   {activeQuickAccess === 'desktop'
                     ? t.nav.desktop
                     : activeQuickAccess === 'downloads'
                       ? t.nav.downloads
-                      : t.nav.documents}
+                      : activeQuickAccess === 'documents'
+                        ? t.nav.documents
+                        : activeDiskPath ?? (locale === 'en' ? 'Local Disk' : 'Disk Lokal')}
                 </Text>
-                <Text variant="mono" tone="muted">
+                <Text variant="mono" tone="muted" truncate>
                   {quickAccessListing?.currentDir ?? '…'}
                 </Text>
               </Stack>
-              <Stack direction="row" gap="8px">
+              <Stack direction="row" gap="8px" style={{ flex: 'none' }}>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon="desktop"
+                  onClick={() => setActiveQuickAccess('this-pc', null)}
+                >
+                  {locale === 'en' ? 'This PC' : 'PC Ini'}
+                </Button>
                 {quickAccessListing?.parentDir ? (
                   <Button
                     size="sm"
-                    variant="ghost"
+                    variant="secondary"
                     icon="arrow-up"
                     onClick={() =>
                       void listLocalDirectory(quickAccessListing.parentDir!).then(setQuickAccessListing)
@@ -1340,7 +1923,7 @@ export function BrowseView({
                   <Button
                     size="sm"
                     variant="primary"
-                    icon="plus"
+                    icon={isArchiveFileName(quickAccessSelected) ? 'folder-open' : 'plus'}
                     onClick={() => {
                       const entry = quickAccessListing?.entries.find((e) => e.path === quickAccessSelected);
                       if (entry && isArchiveFileName(entry.name)) {
@@ -1365,25 +1948,33 @@ export function BrowseView({
               </Stack>
             </Stack>
 
-            <Box style={{ flex: 1, minHeight: 0 }}>
+            <Box style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
               <DataTable<LocalDirEntry>
                 columns={quickAccessColumns}
                 rows={quickAccessListing?.entries ?? []}
                 getRowKey={(r) => r.path}
                 selectedKey={quickAccessSelected}
                 data-testid="browse-qa-table"
-                onSelectRow={(row) => {
-                  if (row.isDir) {
-                    void listLocalDirectory(row.path).then(setQuickAccessListing);
-                  } else {
-                    setQuickAccessSelected(row.path);
-                  }
+                onSelectRow={(row) => setQuickAccessSelected(row.path)}
+                onDoubleClickRow={(row) => handleOpenLocalEntry(row)}
+                onRowContextMenu={(row, x, y) => {
+                  setQuickAccessSelected(row.path);
+                  setLocalCtxMenu({ open: true, x, y, entry: row });
                 }}
-                height={520}
+                onClearSelection={() => setQuickAccessSelected(null)}
+                fillHeight
               />
             </Box>
           </Stack>
         </Box>
+        <ContextMenu
+          open={localCtxMenu.open}
+          x={localCtxMenu.x}
+          y={localCtxMenu.y}
+          onClose={() => setLocalCtxMenu((m) => ({ ...m, open: false }))}
+          data-testid="browse-local-context-menu"
+          items={buildLocalContextItems(localCtxMenu.entry)}
+        />
       </Box>
     );
   }
@@ -1498,17 +2089,42 @@ export function BrowseView({
                 rows={localListing?.entries ?? []}
                 getRowKey={(r) => r.path}
                 selectedKey={localSelectedPath}
-                onSelectRow={(r) => {
+                onSelectRow={(r) => setLocalSelectedPath(r.path)}
+                onDoubleClickRow={(r) => {
                   if (r.isDir) void loadLocalDir(r.path);
-                  else setLocalSelectedPath(r.path);
+                  else if (isArchiveFileName(r.name)) {
+                    openArchiveTab({ path: r.path, name: r.name, encrypted: false });
+                    void loadArchiveEntries(r.path);
+                  }
                 }}
-                height={420}
+                onRowContextMenu={(r, x, y) => {
+                  setLocalSelectedPath(r.path);
+                  setLocalCtxMenu({ open: true, x, y, entry: r });
+                }}
+                onClearSelection={() => setLocalSelectedPath(null)}
+                fillHeight
                 data-testid="browse-local-table"
               />
             </Box>
           ) : null}
 
-          <Box className="zz-browse-scroll">
+          <Box
+            className="zz-browse-scroll"
+            onMouseDown={(e) => {
+              if (e.button !== 0) return;
+              const target = e.target as HTMLElement | null;
+              if (
+                !target?.closest('tr') &&
+                !target?.closest('th') &&
+                !target?.closest('[role="treeitem"]') &&
+                !target?.closest('[data-testid^="browse-tile-"]')
+              ) {
+                setSelectedPath(null);
+                setSelectedPaths(new Set());
+                setFocusedPath(null);
+              }
+            }}
+          >
             {loadingList ? (
               <Stack gap="10px" style={{ padding: '12px 0' }}>
                 <Skeleton height="36px" />
@@ -1576,7 +2192,7 @@ export function BrowseView({
                       as="th"
                       scope="col"
                       className={sortCol === 'name' ? 'so' : undefined}
-                      style={{ width: '34%' }}
+                      style={{ width: '32%' }}
                       onClick={() => toggleSortColumn('name')}
                     >
                       <Box as="span" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
@@ -1593,13 +2209,13 @@ export function BrowseView({
                       style={{ width: '20%' }}
                       onClick={() => toggleSortColumn('modified')}
                     >
-                      Modified
+                      Date Modified
                     </Box>
                     <Box
                       as="th"
                       scope="col"
                       className={`nu ${sortCol === 'packed' ? 'so' : ''}`}
-                      style={{ width: '12%' }}
+                      style={{ width: '11%' }}
                       onClick={() => toggleSortColumn('packed')}
                     >
                       Packed
@@ -1608,7 +2224,7 @@ export function BrowseView({
                       as="th"
                       scope="col"
                       className={`nu ${sortCol === 'size' ? 'so' : ''}`}
-                      style={{ width: '12%' }}
+                      style={{ width: '11%' }}
                       onClick={() => toggleSortColumn('size')}
                     >
                       Size
@@ -1617,7 +2233,7 @@ export function BrowseView({
                       as="th"
                       scope="col"
                       className={`nu ${sortCol === 'ratio' ? 'so' : ''}`}
-                      style={{ width: '10%' }}
+                      style={{ width: '9%' }}
                       onClick={() => toggleSortColumn('ratio')}
                     >
                       Ratio
@@ -1626,7 +2242,7 @@ export function BrowseView({
                       as="th"
                       scope="col"
                       className={sortCol === 'type' ? 'so' : undefined}
-                      style={{ width: '12%' }}
+                      style={{ width: '17%' }}
                       onClick={() => toggleSortColumn('type')}
                     >
                       Type
@@ -1663,7 +2279,7 @@ export function BrowseView({
                       >
                         <Box as="td" className={`nm ${rowClass ? `${rowClass} f` : ''}`}>
                           <Box className="zz-nmw">
-                            <Icon name={getEntryIcon(entry)} size={16} />
+                            <FileTypeIcon name={entry.name} isDir={entry.isDir} size={16} />
                             <span>{entry.name}</span>
                           </Box>
                         </Box>
@@ -1717,15 +2333,11 @@ export function BrowseView({
                 alt={selectedEntry?.name ?? 'Preview'}
               />
             ) : showZetaRibbonPreview ? (
-              <ZetaRibbonMark size={88} label="Zeta ribbon mark preview" />
+              <ZetaAppIconTile size={96} />
             ) : selectedEntry ? (
-              <Icon
-                name={getEntryIcon(selectedEntry)}
-                size={42}
-                style={{ color: 'var(--zz-acc-ink)' }}
-              />
+              <FileTypeIcon name={selectedEntry.name} isDir={selectedEntry.isDir} size={48} />
             ) : (
-              <ZetaRibbonMark size={72} label="ZetaZip" />
+              <ZetaAppIconTile size={84} />
             )}
           </Box>
 
@@ -1785,6 +2397,51 @@ export function BrowseView({
                   : '—'}
               </Box>
             </Box>
+          ) : null}
+
+          {selectedEntry ? (
+            <Stack direction="row" align="center" gap="8px" style={{ marginTop: '16px' }}>
+              <Button
+                size="sm"
+                variant="secondary"
+                icon="upload"
+                onClick={() => void handleExtractSelected()}
+                data-testid="browse-inspector-extract-btn"
+                style={{ flex: 1 }}
+              >
+                Extract
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                icon="external-link"
+                onClick={() => {
+                  if (selectedEntry.isDir) {
+                    navigateFolder(selectedEntry.path);
+                  } else {
+                    void handleExtractSelected();
+                  }
+                }}
+                data-testid="browse-inspector-open-btn"
+                style={{ flex: 1 }}
+              >
+                Open
+              </Button>
+              <IconButton
+                icon="trash"
+                label={t.browse.deleteBtn}
+                variant="danger"
+                disabled={!isEditable}
+                onClick={() => setDeleteOpen(true)}
+                data-testid="browse-inspector-delete-btn"
+                style={{
+                  border: '1px solid var(--zz-btn-sec-border)',
+                  backgroundColor: 'var(--zz-btn-sec-bg)',
+                  width: '32px',
+                  height: '32px',
+                }}
+              />
+            </Stack>
           ) : null}
 
           <Box className="zz-inspector-divider" />
@@ -1880,31 +2537,72 @@ export function BrowseView({
           {
             id: 'preview',
             label: locale === 'en' ? 'Preview' : 'Pratinjau',
+            icon: 'eye',
             shortcut: 'Space',
             onSelect: () => setDetailOpen(true),
           },
           {
             id: 'extract',
             label: t.browse.extractToBtn,
+            icon: 'extract',
             shortcut: 'Ctrl E',
             onSelect: () => void handleExtractSelected(),
           },
           {
+            id: 'test',
+            label: 'Test',
+            icon: 'shield',
+            dividerBefore: true,
+            onSelect: () => {
+              if (!archivePath || !isTauriRuntime()) {
+                pushToast({
+                  tone: 'success',
+                  title: locale === 'en' ? 'Integrity verified' : 'Integritas valid',
+                  description: splitPathDirAndName(archivePath).name,
+                });
+                return;
+              }
+              void testArchiveJob(archivePath, (ev) => {
+                upsertEvent(ev);
+                if (ev.status === 'completed') {
+                  pushToast({
+                    tone: 'success',
+                    title: locale === 'en' ? 'Integrity verified' : 'Integritas valid',
+                    description: splitPathDirAndName(archivePath).name,
+                  });
+                } else if (ev.status === 'failed' && ev.error) {
+                  const loc = localizeError(ev.error, locale);
+                  pushToast({ tone: 'danger', title: loc.title, description: loc.description });
+                }
+              });
+            },
+          },
+          {
+            id: 'repair',
+            label: 'Repair',
+            icon: 'wrench',
+            onSelect: () => void handleLocalRepair(archivePath),
+          },
+          {
             id: 'rename',
             label: locale === 'en' ? 'Rename' : 'Ganti nama',
+            icon: 'edit',
             shortcut: 'F2',
+            dividerBefore: true,
             disabled: !isEditable,
             onSelect: openRenameDialog,
           },
           {
             id: 'info',
             label: locale === 'en' ? 'Archive properties' : 'Properti arsip',
+            icon: 'info',
             shortcut: 'Alt+Enter',
             onSelect: openInfoModal,
           },
           {
             id: 'copy',
             label: locale === 'en' ? 'Copy path' : 'Salin path',
+            icon: 'copy',
             shortcut: 'Ctrl C',
             onSelect: () => {
               if (selectedPath) {
@@ -1916,6 +2614,7 @@ export function BrowseView({
           {
             id: 'delete',
             label: t.browse.deleteBtn,
+            icon: 'trash',
             shortcut: 'Del',
             danger: true,
             dividerBefore: true,
@@ -1923,6 +2622,15 @@ export function BrowseView({
             onSelect: () => setDeleteOpen(true),
           },
         ]}
+      />
+
+      <ContextMenu
+        open={localCtxMenu.open}
+        x={localCtxMenu.x}
+        y={localCtxMenu.y}
+        onClose={() => setLocalCtxMenu((m) => ({ ...m, open: false }))}
+        data-testid="browse-local-context-menu"
+        items={buildLocalContextItems(localCtxMenu.entry)}
       />
 
       <Modal

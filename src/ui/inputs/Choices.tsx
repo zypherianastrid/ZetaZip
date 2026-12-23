@@ -257,7 +257,8 @@ export function Slider({
     const track = trackRef.current;
     if (!track || disabled) return;
     const rect = track.getBoundingClientRect();
-    const rawRatio = Math.min(1, Math.max(0, (clientX - rect.left) / Math.max(1, rect.width)));
+    const usable = Math.max(1, rect.width - 16);
+    const rawRatio = Math.min(1, Math.max(0, (clientX - (rect.left + 8)) / usable));
     const stepped = Math.round((min + rawRatio * (max - min)) / step) * step;
     onChange(Math.min(max, Math.max(min, stepped)));
   };
@@ -312,7 +313,7 @@ export function Slider({
               {label}
             </Text>
           </Stack>
-          <Text variant="caption" weight="medium" style={{ color: 'var(--accent)' }}>
+          <Text variant="caption" weight="medium" style={{ color: 'var(--zz-acc-ink)' }}>
             {valueLabel ?? String(value)}
           </Text>
         </Stack>
@@ -345,17 +346,40 @@ export function Slider({
         </Box>
         <Box
           className="ap-slider-thumb"
-          style={{ left: `${clampedRatio * 100}%` }}
+          style={{ left: `calc(8px + (100% - 16px) * ${clampedRatio})` }}
           aria-hidden="true"
         />
       </Box>
       {ticks && ticks.length > 0 ? (
-        <Stack direction="row" justify="space-between" align="center">
-          {ticks.map((tick) => (
-            <Text key={tick} variant="mono" style={{ color: 'var(--text-muted)' }}>
-              {tick}
-            </Text>
-          ))}
+        <Stack gap="4px">
+          <Stack direction="row" justify="space-between" align="center" style={{ padding: '0 2px' }}>
+            {[0, 1, 2, 3, 4].map((n) => (
+              <Box
+                key={n}
+                aria-hidden="true"
+                style={{
+                  width: '1px',
+                  height: n === 0 || n === 2 || n === 4 ? '6px' : '4px',
+                  backgroundColor: 'var(--zz-hair2)',
+                }}
+              />
+            ))}
+          </Stack>
+          <Stack direction="row" justify="space-between" align="center">
+            {ticks.map((tick, idx) => (
+              <Text
+                key={tick}
+                variant="caption"
+                weight={idx === 1 ? 'medium' : 'regular'}
+                style={{
+                  fontSize: '12px',
+                  color: idx === 1 ? 'var(--zz-t1)' : 'var(--text-muted)',
+                }}
+              >
+                {tick}
+              </Text>
+            ))}
+          </Stack>
         </Stack>
       ) : null}
     </Stack>

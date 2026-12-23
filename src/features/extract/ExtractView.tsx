@@ -5,7 +5,7 @@ import {
   Box,
   Button,
   DropZone,
-  EmptyState,
+  ExtractDropArtwork,
   Icon,
   IconButton,
   Modal,
@@ -94,6 +94,7 @@ export function ExtractView({
   const [eliminateDupRoot, setEliminateDupRoot] = useState(eliminateDupRootDefault);
   const [preserveZoneId, setPreserveZoneId] = useState(preserveZoneIdDefault);
   const [openFolderAfter, setOpenFolderAfter] = useState(openFolderAfterExtractDefault);
+  const [deleteAfterExtract, setDeleteAfterExtract] = useState(false);
   const [maxRatio, setMaxRatio] = useState(100);
 
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
@@ -469,14 +470,7 @@ export function ExtractView({
 
   return (
     <Stack gap="0" flex={1} style={{ minHeight: 0 }} data-testid="extract-view">
-      <Stack
-        gap="4px"
-        style={{
-          padding: '18px 24px 14px',
-          borderBottom: '0.5px solid var(--zz-hair)',
-          flex: 'none',
-        }}
-      >
+      <Stack gap="4px" className="zz-page-header">
         <Text as="h1" variant="h1">
           {t.extract.title}
         </Text>
@@ -494,269 +488,434 @@ export function ExtractView({
         </Box>
       ) : null}
 
-      <Box
-        className="ap-card"
-        style={{
-          padding: '20px 24px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '16px',
-          flex: 1,
-          minHeight: 0,
-          overflow: 'hidden',
-        }}
-      >
-        <DropZone
-          label={t.extract.dropLabel}
-          actionLabel={t.extract.pickArchive}
-          data-testid="extract-dropzone"
-          onActivate={() => void handlePickArchive()}
-          onFilesDropped={(files) => {
-            if (files.length > 1) {
-              void loadBatchArchives(
-                files.map((f) => f.name),
-                files.map((f) => f.size)
-              );
-            } else if (files[0]) {
-              setBatchArchives([]);
-              setBatchStatus({});
-              void loadArchive(files[0].name, files[0].size);
-            }
+      <Box className="ap-create-split">
+        {/* Left Card: Huge lavender dashed dropzone or selected archive list */}
+        <Box
+          className="ap-card"
+          style={{
+            padding: '16px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '12px',
+            minWidth: 0,
+            minHeight: 0,
+            overflow: 'hidden',
           }}
-        />
+        >
+          {!archivePath ? (
+            <>
+              <Box
+                role="button"
+                tabIndex={0}
+                data-testid="extract-dropzone"
+                onClick={() => void handlePickArchive()}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    void handlePickArchive();
+                  }
+                }}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const files = Array.from(e.dataTransfer.files);
+                  if (files.length > 1) {
+                    void loadBatchArchives(
+                      files.map((f) => f.name),
+                      files.map((f) => f.size)
+                    );
+                  } else if (files[0]) {
+                    setBatchArchives([]);
+                    setBatchStatus({});
+                    void loadArchive(files[0].name, files[0].size);
+                  }
+                }}
+                style={{
+                  flex: 1,
+                  minHeight: 0,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '12px',
+                  padding: '28px 24px',
+                  borderRadius: '12px',
+                  backgroundColor: 'var(--zz-dropzone-bg)',
+                  border: '1.5px dashed var(--zz-dropzone-border)',
+                  textAlign: 'center',
+                  cursor: 'pointer',
+                }}
+              >
+                <ExtractDropArtwork size={116} />
+                <Stack gap="4px" align="center" data-testid="extract-empty-state">
+                  <Text
+                    as="h2"
+                    style={{ fontSize: '18px', fontWeight: 600, color: 'var(--zz-t1)', lineHeight: '24px' }}
+                  >
+                    {locale === 'en' ? 'Drag & drop an archive file here' : t.extract.dropLabel}
+                  </Text>
+                  <Text variant="caption" tone="muted">
+                    {locale === 'en' ? 'or browse files on your computer' : 'atau pilih file dari komputer Anda'}
+                  </Text>
+                </Stack>
+                <Button
+                  size="md"
+                  variant="primary"
+                  icon="plus"
+                  onClick={() => void handlePickArchive()}
+                  data-testid="extract-pick-btn"
+                  style={{ height: '36px', padding: '0 18px', marginTop: '4px' }}
+                >
+                  {locale === 'en' ? 'Choose archive' : t.extract.pickArchive}
+                </Button>
+              </Box>
 
-        {!archivePath ? (
-          <EmptyState
-            icon="extract"
-            surface="quiet"
-            title={t.extract.emptyTitle}
-            description={t.extract.emptyDesc}
-            chips={['ZIP', '7Z', 'RAR', 'TAR', 'GZ', 'ZST', 'LZ4']}
-            data-testid="extract-empty-state"
-          />
-        ) : (
-          <ScrollArea style={{ flex: 1, minHeight: 0 }}>
-            <Stack gap="16px" style={{ paddingRight: '10px', paddingBottom: '6px' }}>
-            {batchArchives.length > 1 ? (
-              <Stack gap="6px" data-testid="extract-batch-list">
-                <Text variant="caption" tone="muted">
-                  {locale === 'en'
-                    ? `Batch extraction (${batchArchives.length} archives selected)`
-                    : `Batch ekstrak (${batchArchives.length} arsip dipilih)`}
-                </Text>
-                {batchArchives.map((bp, bIdx) => {
-                  const st = batchStatus[bp] ?? 'queued';
-                  return (
-                    <Box key={bp} className="ap-file-row" data-testid={`extract-batch-row-${bIdx}`}>
+              <Stack
+                direction="row"
+                align="center"
+                justify="space-between"
+                gap="12px"
+                wrap="wrap"
+                style={{ padding: '4px 2px 0', flex: 'none' }}
+              >
+                <Stack direction="row" align="center" gap="6px" style={{ color: 'var(--zz-t3)' }}>
+                  <Icon name="file-text" size={14} />
+                  <Text variant="caption" style={{ color: 'inherit', fontSize: '12px' }}>
+                    {locale === 'en' ? 'No archive selected' : 'Belum ada arsip dipilih'}
+                  </Text>
+                </Stack>
+                <Box className="ap-format-chips" style={{ marginTop: 0 }} aria-hidden="true">
+                  {['ZIP', '7Z', 'RAR', 'TAR', 'GZ', 'ZST', 'LZ4', 'ISO'].map((fmt) => (
+                    <Box
+                      as="span"
+                      key={fmt}
+                      className="ap-format-chip"
+                      style={{ padding: '2px 7px', fontSize: '11px' }}
+                    >
+                      {fmt}
+                    </Box>
+                  ))}
+                </Box>
+              </Stack>
+            </>
+          ) : (
+            <>
+              <DropZone
+                label={t.extract.dropLabel}
+                actionLabel={t.extract.pickArchive}
+                data-testid="extract-dropzone"
+                onActivate={() => void handlePickArchive()}
+                onFilesDropped={(files) => {
+                  if (files.length > 1) {
+                    void loadBatchArchives(
+                      files.map((f) => f.name),
+                      files.map((f) => f.size)
+                    );
+                  } else if (files[0]) {
+                    setBatchArchives([]);
+                    setBatchStatus({});
+                    void loadArchive(files[0].name, files[0].size);
+                  }
+                }}
+              />
+
+              <ScrollArea style={{ flex: 1, minHeight: 0 }}>
+                <Stack gap="14px" style={{ paddingRight: '6px' }}>
+                  {batchArchives.length > 1 ? (
+                    <Stack gap="6px" data-testid="extract-batch-list">
+                      <Text variant="caption" tone="muted">
+                        {locale === 'en'
+                          ? `Batch extraction (${batchArchives.length} archives selected)`
+                          : `Batch ekstrak (${batchArchives.length} arsip dipilih)`}
+                      </Text>
+                      {batchArchives.map((bp, bIdx) => {
+                        const st = batchStatus[bp] ?? 'queued';
+                        return (
+                          <Box key={bp} className="ap-file-row" data-testid={`extract-batch-row-${bIdx}`}>
+                            <Box className="ap-file-icon" aria-hidden="true">
+                              <Icon name="archive" size={18} />
+                            </Box>
+                            <Stack flex={1} gap="2px" style={{ minWidth: 0 }}>
+                              <Text weight="semibold" truncate>
+                                {splitPathDirAndName(bp).name}
+                              </Text>
+                              <Text variant="caption" tone="muted" truncate>
+                                {bp}
+                              </Text>
+                            </Stack>
+                            <Badge
+                              tone={
+                                st === 'done'
+                                  ? 'success'
+                                  : st === 'failed'
+                                    ? 'danger'
+                                    : st === 'running'
+                                      ? 'running'
+                                      : 'waiting'
+                              }
+                            >
+                              {st === 'done'
+                                ? 'Selesai'
+                                : st === 'failed'
+                                  ? 'Gagal'
+                                  : st === 'running'
+                                    ? 'Berjalan'
+                                    : 'Siap'}
+                            </Badge>
+                            <IconButton
+                              icon="close"
+                              label="Hapus dari batch"
+                              size="sm"
+                              onClick={() => {
+                                const remaining = batchArchives.filter((x) => x !== bp);
+                                void loadBatchArchives(remaining);
+                              }}
+                            />
+                          </Box>
+                        );
+                      })}
+                    </Stack>
+                  ) : (
+                    <Box className="ap-file-row" data-testid="extract-selected-card">
                       <Box className="ap-file-icon" aria-hidden="true">
                         <Icon name="archive" size={18} />
                       </Box>
                       <Stack flex={1} gap="2px" style={{ minWidth: 0 }}>
                         <Text weight="semibold" truncate>
-                          {splitPathDirAndName(bp).name}
+                          {splitPathDirAndName(archivePath).name}
                         </Text>
                         <Text variant="caption" tone="muted" truncate>
-                          {bp}
+                          {entriesPreview.length > 0
+                            ? `${entriesPreview.length} ${t.extract.entriesCount}`
+                            : archivePath}
                         </Text>
                       </Stack>
-                      <Badge
-                        tone={
-                          st === 'done'
-                            ? 'success'
-                            : st === 'failed'
-                              ? 'danger'
-                              : st === 'running'
-                                ? 'running'
-                                : 'waiting'
-                        }
-                      >
-                        {st === 'done'
-                          ? 'Selesai'
-                          : st === 'failed'
-                            ? 'Gagal'
-                            : st === 'running'
-                              ? 'Berjalan'
-                              : 'Siap'}
-                      </Badge>
-                      <IconButton
-                        icon="close"
-                        label="Hapus dari batch"
-                        size="sm"
-                        onClick={() => {
-                          const remaining = batchArchives.filter((x) => x !== bp);
-                          void loadBatchArchives(remaining);
-                        }}
-                      />
+                      <Stack direction="row" align="center" gap="8px">
+                        {archiveSize > 0 ? (
+                          <Text variant="mono" tone="muted">
+                            {formatBytes(archiveSize, locale)}
+                          </Text>
+                        ) : null}
+                        {onOpenInBrowse ? (
+                          <Button
+                            size="sm"
+                            icon="eye"
+                            onClick={() => onOpenInBrowse(archivePath)}
+                            data-testid="extract-browse-btn"
+                          >
+                            {locale === 'en' ? 'Inspect' : 'Jelajahi isi'}
+                          </Button>
+                        ) : null}
+                        <IconButton
+                          icon="close"
+                          label="Ganti arsip"
+                          size="sm"
+                          onClick={() => {
+                            setArchivePath('');
+                            setBatchArchives([]);
+                            setEntriesPreview([]);
+                            setDoneDir(null);
+                          }}
+                        />
+                      </Stack>
                     </Box>
-                  );
-                })}
-              </Stack>
-            ) : (
-              <Box className="ap-file-row" data-testid="extract-selected-card">
-                <Box className="ap-file-icon" aria-hidden="true">
-                  <Icon name="archive" size={18} />
-                </Box>
-                <Stack flex={1} gap="2px" style={{ minWidth: 0 }}>
-                  <Text weight="semibold" truncate>
-                    {splitPathDirAndName(archivePath).name}
-                  </Text>
-                  <Text variant="caption" tone="muted" truncate>
-                    {entriesPreview.length > 0
-                      ? `${entriesPreview.length} ${t.extract.entriesCount}`
-                      : archivePath}
-                  </Text>
-                </Stack>
-                <Stack direction="row" align="center" gap="8px">
-                  {archiveSize > 0 ? (
-                    <Text variant="mono" tone="muted">
-                      {formatBytes(archiveSize, locale)}
+                  )}
+
+                  <Stack gap="8px">
+                    <Text variant="caption" tone="muted" weight="medium">
+                      {t.extract.modeLabel}
                     </Text>
-                  ) : null}
-                  {onOpenInBrowse ? (
-                    <Button
-                      size="sm"
-                      icon="eye"
-                      onClick={() => onOpenInBrowse(archivePath)}
-                      data-testid="extract-browse-btn"
-                    >
-                      {locale === 'en' ? 'Inspect' : 'Jelajahi isi'}
-                    </Button>
-                  ) : null}
-                  <IconButton
-                    icon="close"
-                    label="Ganti arsip"
-                    size="sm"
-                    onClick={() => {
-                      setArchivePath('');
-                      setBatchArchives([]);
-                      setEntriesPreview([]);
-                      setDoneDir(null);
+                    <SegmentedControl
+                      value={mode}
+                      onChange={setMode}
+                      data-testid="extract-mode"
+                      options={[
+                        { value: 'smart', label: t.extract.modeSmart, icon: 'sparkles' },
+                        { value: 'archiveFolder', label: t.extract.modeArchiveFolder, icon: 'archive' },
+                        { value: 'here', label: t.extract.modeHere, icon: 'place' },
+                        { value: 'custom', label: t.extract.modeCustom, icon: 'folder-plus' },
+                      ]}
+                    />
+                  </Stack>
+                </Stack>
+              </ScrollArea>
+            </>
+          )}
+        </Box>
+
+        {/* Right Card: Always-visible Extraction Settings sub-cards */}
+        <Box
+          className="ap-card"
+          style={{
+            padding: '18px 20px',
+            display: 'flex',
+            flexDirection: 'column',
+            minHeight: 0,
+            overflow: 'hidden',
+          }}
+        >
+          <ScrollArea style={{ flex: 1, marginRight: '-10px' }}>
+            <Stack gap="12px" style={{ paddingRight: '14px' }}>
+              <Stack direction="row" align="center" gap="8px">
+                <Icon name="gear" size={16} style={{ color: 'var(--zz-t2)' }} />
+                <Text variant="title" weight="semibold" style={{ color: 'var(--zz-t1)' }}>
+                  {locale === 'en' ? 'Extraction Settings' : 'Pengaturan Ekstrak'}
+                </Text>
+              </Stack>
+
+              {/* Sub-card: Destination */}
+              <Box className="zz-subcard">
+                <Stack gap="10px">
+                  <Text variant="caption" weight="semibold" style={{ color: 'var(--zz-t1)' }}>
+                    {locale === 'en' ? 'Destination' : 'Tujuan'}
+                  </Text>
+                  <PathField
+                    label={locale === 'en' ? 'Extract to:' : 'Ekstrak ke:'}
+                    value={destDir}
+                    placeholder="D:\Downloads\"
+                    leadingIcon="folder"
+                    separateBrowseButton
+                    browseLabel="Browse..."
+                    onChange={(next) => {
+                      setMode('custom');
+                      setCustomDir(next);
+                      setDestDir(next);
                     }}
+                    onBrowse={() => void handlePickDestFolder()}
+                    data-testid="extract-dest-path"
+                  />
+                  <Switch
+                    checked={mode === 'archiveFolder'}
+                    onChange={(checked) => setMode(checked ? 'archiveFolder' : 'here')}
+                    label={locale === 'en' ? 'Create folder named after archive' : 'Buat folder sesuai nama arsip'}
                   />
                 </Stack>
               </Box>
-            )}
 
-            <Stack gap="8px">
-              <Text variant="caption" tone="muted">
-                {t.extract.modeLabel}
-              </Text>
-              <SegmentedControl
-                value={mode}
-                onChange={setMode}
-                data-testid="extract-mode"
-                options={[
-                  { value: 'smart', label: t.extract.modeSmart, icon: 'sparkles' },
-                  { value: 'archiveFolder', label: t.extract.modeArchiveFolder, icon: 'archive' },
-                  { value: 'here', label: t.extract.modeHere, icon: 'place' },
-                  { value: 'custom', label: t.extract.modeCustom, icon: 'folder-plus' },
-                ]}
-              />
-              <Text variant="caption" tone="muted">
-                {mode === 'archiveFolder'
-                  ? locale === 'en'
-                    ? 'Creates an archive-named subfolder automatically inside the source folder.'
-                    : 'Membuat subfolder bernama arsip secara otomatis di folder sumber agar file tidak berceceran.'
-                  : mode === 'smart'
-                    ? locale === 'en'
-                      ? 'Automatically avoids duplicate nested folders or loose root files.'
-                      : 'Menghindari folder ganda atau file berceceran di folder tujuan secara otomatis.'
-                    : mode === 'here'
-                      ? locale === 'en'
-                        ? 'Extracts archive contents directly into the current archive folder.'
-                        : 'Mengekstrak isi arsip langsung ke folder lokasi file arsip.'
-                      : locale === 'en'
-                        ? 'Extracts to the custom destination folder specified below.'
-                        : 'Mengekstrak ke folder tujuan khusus yang dipilih di bawah.'}
-              </Text>
-            </Stack>
-
-            <PathField
-              label={t.extract.destinationLabel}
-              value={destDir}
-              onChange={(next) => {
-                setMode('custom');
-                setCustomDir(next);
-                setDestDir(next);
-              }}
-              onBrowse={() => void handlePickDestFolder()}
-              data-testid="extract-dest-path"
-            />
-
-            <Box
-              role="button"
-              tabIndex={0}
-              aria-expanded={advancedOpen}
-              data-testid="extract-advanced-toggle"
-              className="ap-advanced-toggle"
-              onClick={() => setAdvancedOpen((v) => !v)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  setAdvancedOpen((v) => !v);
-                }
-              }}
-            >
-              <Stack direction="row" align="center" gap="8px">
-                <Icon name="settings" size={15} style={{ color: 'var(--text-muted)' }} />
-                <Text variant="caption" weight="medium" style={{ color: 'inherit' }}>
-                  {t.extract.advancedToggle}
-                </Text>
-              </Stack>
-              <Icon
-                name="chevron-down"
-                size={15}
-                className="ap-advanced-chevron"
-                data-open={advancedOpen ? 'true' : 'false'}
-              />
-            </Box>
-
-            {advancedOpen ? (
-              <Box className="ap-advanced-panel" data-testid="extract-advanced-panel">
-                <Select
-                  label={t.extract.conflictLabel}
-                  value={conflictPolicy}
-                  onChange={setConflictPolicy}
-                  options={[
-                    { value: 'rename', label: t.extract.conflictRename },
-                    { value: 'overwrite', label: t.extract.conflictOverwrite },
-                    { value: 'skip', label: t.extract.conflictSkip },
-                    { value: 'ask', label: t.extract.conflictAsk },
-                  ]}
-                />
-                <Switch
-                  checked={preserveTimestamps}
-                  onChange={setPreserveTimestamps}
-                  label={t.extract.preserveTimestamps}
-                />
-                <Switch
-                  checked={eliminateDupRoot}
-                  onChange={setEliminateDupRoot}
-                  label={t.extract.eliminateDupRoot}
-                />
-                <Switch
-                  checked={preserveZoneId}
-                  onChange={setPreserveZoneId}
-                  label={t.extract.preserveZoneId}
-                />
-                <Switch
-                  checked={openFolderAfter}
-                  onChange={setOpenFolderAfter}
-                  label={t.extract.openFolderAfterExtract}
-                />
-                <NumberField
-                  label="Batas rasio Zip Bomb"
-                  value={maxRatio}
-                  min={10}
-                  max={1000}
-                  suffix="x"
-                  onChange={setMaxRatio}
-                />
+              {/* Sub-card: Options */}
+              <Box className="zz-subcard">
+                <Stack gap="10px">
+                  <Text variant="caption" weight="semibold" style={{ color: 'var(--zz-t1)' }}>
+                    {locale === 'en' ? 'Options' : 'Opsi'}
+                  </Text>
+                  <Switch
+                    checked={openFolderAfter}
+                    onChange={setOpenFolderAfter}
+                    label={locale === 'en' ? 'Open folder when finished' : 'Buka folder setelah selesai'}
+                  />
+                  <Switch
+                    checked={deleteAfterExtract}
+                    onChange={setDeleteAfterExtract}
+                    label={locale === 'en' ? 'Delete archive after extraction' : 'Hapus arsip setelah ekstraksi'}
+                  />
+                  <Select
+                    label={locale === 'en' ? 'Overwrite existing files' : 'Jika file sudah ada'}
+                    value={conflictPolicy}
+                    onChange={setConflictPolicy}
+                    options={[
+                      { value: 'ask', label: locale === 'en' ? 'Ask before overwriting' : t.extract.conflictAsk },
+                      { value: 'rename', label: t.extract.conflictRename },
+                      { value: 'overwrite', label: t.extract.conflictOverwrite },
+                      { value: 'skip', label: t.extract.conflictSkip },
+                    ]}
+                  />
+                </Stack>
               </Box>
-            ) : null}
+
+              {/* Sub-card: Security */}
+              <Box className="zz-subcard">
+                <Stack gap="8px">
+                  <Text variant="caption" weight="semibold" style={{ color: 'var(--zz-t1)' }}>
+                    {locale === 'en' ? 'Security' : 'Keamanan'}
+                  </Text>
+                  <Stack direction="row" justify="space-between" align="center">
+                    <Text variant="caption" tone="muted">
+                      {locale === 'en' ? 'Password (if encrypted)' : 'Password (jika terenkripsi)'}
+                    </Text>
+                    <Text variant="caption" tone="muted" style={{ fontSize: '11px' }}>
+                      {locale === 'en' ? '(Optional)' : '(Opsional)'}
+                    </Text>
+                  </Stack>
+                  <PasswordField
+                    value={passwordInput}
+                    onChange={setPasswordInput}
+                    showStrengthMeter={false}
+                    data-testid="extract-inline-password"
+                  />
+                </Stack>
+              </Box>
+
+              {/* Sub-card: Advanced */}
+              <Box className="zz-subcard" style={{ padding: '10px 14px' }}>
+                <Stack gap="8px">
+                  <Text variant="caption" weight="semibold" style={{ color: 'var(--zz-t1)' }}>
+                    {t.extract.advancedToggle}
+                  </Text>
+                  <Box
+                    role="button"
+                    tabIndex={0}
+                    aria-expanded={advancedOpen}
+                    data-testid="extract-advanced-toggle"
+                    onClick={() => setAdvancedOpen((v) => !v)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setAdvancedOpen((v) => !v);
+                      }
+                    }}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      cursor: 'pointer',
+                      padding: '2px 0',
+                    }}
+                  >
+                    <Text variant="caption" tone="muted">
+                      {locale === 'en'
+                        ? 'Advanced options (Threads, file filters)'
+                        : 'Opsi lanjutan (Thread, filter file)'}
+                    </Text>
+                    <Icon
+                      name="chevron-down"
+                      size={15}
+                      className="ap-advanced-chevron"
+                      data-open={advancedOpen ? 'true' : 'false'}
+                    />
+                  </Box>
+
+                  {advancedOpen ? (
+                    <Stack gap="10px" style={{ paddingTop: '8px', borderTop: '1px solid var(--zz-row-divider)' }} data-testid="extract-advanced-panel">
+                      <Switch
+                        checked={preserveTimestamps}
+                        onChange={setPreserveTimestamps}
+                        label={t.extract.preserveTimestamps}
+                      />
+                      <Switch
+                        checked={eliminateDupRoot}
+                        onChange={setEliminateDupRoot}
+                        label={t.extract.eliminateDupRoot}
+                      />
+                      <Switch
+                        checked={preserveZoneId}
+                        onChange={setPreserveZoneId}
+                        label={t.extract.preserveZoneId}
+                      />
+                      <NumberField
+                        label="Batas rasio Zip Bomb"
+                        value={maxRatio}
+                        min={10}
+                        max={1000}
+                        suffix="x"
+                        onChange={setMaxRatio}
+                      />
+                    </Stack>
+                  ) : null}
+                </Stack>
+              </Box>
             </Stack>
           </ScrollArea>
-        )}
+        </Box>
       </Box>
 
       {/* Bottom Action Bar (matches Ekstrak.dc.html .ft) */}
@@ -844,10 +1003,19 @@ export function ExtractView({
           </Stack>
         ) : (
           <>
-            <Stack flex={1} style={{ minWidth: 0 }}>
-              <Text variant="mono" tone="muted" truncate>
-                {archivePath ? `${t.extract.destinationLabel}: ${destDir}` : t.extract.emptyTitle}
-              </Text>
+            <Stack direction="row" align="center" gap="8px" flex={1} style={{ minWidth: 0 }}>
+              {archivePath ? (
+                <Text variant="mono" tone="muted" truncate>
+                  {`${t.extract.destinationLabel}: ${destDir}`}
+                </Text>
+              ) : (
+                <Stack direction="row" align="center" gap="6px" style={{ color: 'var(--zz-warning-ink)' }}>
+                  <Icon name="warning" size={15} />
+                  <Text variant="caption" style={{ color: 'inherit', fontWeight: 500 }}>
+                    {locale === 'en' ? 'Please select an archive file to extract.' : t.extract.emptyTitle}
+                  </Text>
+                </Stack>
+              )}
             </Stack>
             <Button
               size="lg"

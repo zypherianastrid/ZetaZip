@@ -4,7 +4,7 @@ import { Text } from '@/ui/primitives/Text';
 import { Icon, type IconName } from '@/ui/primitives/Icon';
 import { Kbd } from '@/ui/primitives/Kbd';
 import { EditableSurface } from '@/ui/inputs/TextField';
-import { ToastViewport } from '@/ui/feedback/Toast';
+import { ToastViewport, useToastStore } from '@/ui/feedback/Toast';
 import { TitleBar } from '@/ui/shell/TitleBar';
 import { CreateView } from '@/features/create/CreateView';
 import { QuickCompressView } from '@/features/create/QuickCompressView';
@@ -21,13 +21,16 @@ import { useAppStore, type NavSection, type QuickAccessKind } from '@/stores/use
 import { useBrowseStore, type SidebarFolderNode } from '@/stores/useBrowseStore';
 import { useJobStore } from '@/stores/useJobStore';
 import { isTauriRuntime } from '@/utils/env';
-import { pickFilesDialog, subscribeNativeDragDrop } from '@/ipc/dialog';
+import { subscribeNativeDragDrop } from '@/ipc/dialog';
 import { runBackupProfile } from '@/ipc/archive';
 import {
+  checkAppUpdate,
   getWindowsAccentColor,
+  listSystemDisks,
   subscribeSecondInstanceAction,
   takeStartupAction,
   type StartupAction,
+  type SystemDiskInfo,
 } from '@/ipc/system';
 import {
   closeAppWindow,
@@ -41,10 +44,6 @@ import {
   toggleMaximizeAppWindow,
 } from '@/ipc/window';
 import {
-  ARCHIVE_PICKER_EXTENSIONS,
-  formatBytes,
-  formatEta,
-  formatSpeed,
   isArchiveFileName,
   splitPathDirAndName,
 } from '@/utils/format';
@@ -73,6 +72,24 @@ const DYNAMIC_ACCENT_PROPS = [
   '--accent-subtle',
   '--accent-nav-bg',
   '--accent-nav-fg',
+  '--zz-acc',
+  '--zz-acc-hover',
+  '--zz-acc-ink',
+  '--zz-acc-bg',
+  '--zz-nav-on-bg',
+  '--zz-nav-on-fg',
+  '--zz-nav-solid-bg',
+  '--zz-nav-solid-fg',
+  '--zz-selected-bg',
+  '--zz-selected-hover',
+  '--zz-selected-active',
+  '--zz-selected-fg',
+  '--zz-chip-on-bg',
+  '--zz-chip-on-fg',
+  '--zz-row-sel-bg',
+  '--zz-row-key-bg',
+  '--zz-dropzone-bg',
+  '--zz-dropzone-border',
   '--status-running-fg',
   '--status-running-bg',
 ] as const;
@@ -140,37 +157,86 @@ function applyDynamicWindowsAccent(hex: string, themeMode: 'dark' | 'light' | 's
   const root = document.documentElement;
   const rgb = parseHexRgb(hex);
   if (!rgb) return;
+  const resolvedScheme = getComputedStyle(root).colorScheme;
   const isDark =
     themeMode === 'dark' ||
-    (themeMode === 'system' && window.matchMedia?.('(prefers-color-scheme: dark)').matches);
+    (themeMode === 'system' &&
+      (resolvedScheme === 'dark' ||
+        (resolvedScheme !== 'light' &&
+          Boolean(window.matchMedia?.('(prefers-color-scheme: dark)').matches))));
 
   const [r, g, b] = rgb;
-  const primary = isDark ? mixRgb(rgb, [255, 255, 255], 0.28) : rgb;
-  const hover = isDark ? mixRgb(primary, [255, 255, 255], 0.16) : mixRgb(primary, [0, 0, 0], 0.12);
-  const active = isDark ? mixRgb(primary, [0, 0, 0], 0.14) : mixRgb(primary, [0, 0, 0], 0.22);
+  const surfaceRgb: [number, number, number] = isDark ? [24, 25, 29] : [255, 255, 255];
+
+  // Ensure solid primary button background keeps >= 4.5:1 contrast with white or dark ink
+  let primary = isDark ? mixRgb(rgb, [255, 255, 255], 0.2) : rgb;
+  const whiteContrast = contrastRatio(primary, [255, 255, 255]);
+  const darkContrast = contrastRatio(primary, [11, 13, 20]);
+  if (!isDark && whiteContrast < 4.5 && darkContrast < 4.5) {
+    primary = ensureAccessibleFg(primary, [255, 255, 255], false, 4.7);
+  }
   const contrastRgb: [number, number, number] =
     contrastRatio(primary, [255, 255, 255]) >= contrastRatio(primary, [11, 13, 20])
       ? [255, 255, 255]
       : [11, 13, 20];
-  const contrast = rgbToHex(contrastRgb[0], contrastRgb[1], contrastRgb[2]);
-  const subtleAlpha = isDark ? 0.2 : 0.12;
-  const navAlpha = isDark ? 0.24 : 0.14;
-  const subtle = `rgba(${clampByte(r)}, ${clampByte(g)}, ${clampByte(b)}, ${subtleAlpha})`;
-  const navBg = `rgba(${clampByte(r)}, ${clampByte(g)}, ${clampByte(b)}, ${navAlpha})`;
-  const surfaceRgb: [number, number, number] = isDark ? [17, 20, 28] : [255, 255, 255];
-  const navBgComposite = mixRgb(surfaceRgb, rgb, navAlpha);
-  const navFgBase = isDark ? mixRgb(rgb, [255, 255, 255], 0.48) : mixRgb(rgb, [0, 0, 0], 0.22);
-  const navFgRgb = ensureAccessibleFg(navFgBase, navBgComposite, isDark, 5.2);
+  const hover = isDark ? mixRgb(primary, [255, 255, 255], 0.14) : mixRgb(primary, [0, 0, 0], 0.12);
+  const active = isDark ? mixRgb(primary, [0, 0, 0], 0.14) : mixRgb(primary, [0, 0, 0], 0.2);
+
+  // Subtle active tint background: opaque pastel in light mode, translucent in dark mode
+  const navBgComposite = isDark ? mixRgb(surfaceRgb, rgb, 0.2) : mixRgb([255, 255, 255], rgb, 0.12);
+  const navBg = isDark
+    ? `rgba(${clampByte(r)}, ${clampByte(g)}, ${clampByte(b)}, 0.20)`
+    : rgbToHex(navBgComposite[0], navBgComposite[1], navBgComposite[2]);
+  const subtle = isDark
+    ? `rgba(${clampByte(r)}, ${clampByte(g)}, ${clampByte(b)}, 0.18)`
+    : rgbToHex(mixRgb([255, 255, 255], rgb, 0.11)[0], mixRgb([255, 255, 255], rgb, 0.11)[1], mixRgb([255, 255, 255], rgb, 0.11)[2]);
+  const navHoverBg = isDark
+    ? `rgba(${clampByte(r)}, ${clampByte(g)}, ${clampByte(b)}, 0.28)`
+    : rgbToHex(...mixRgb([255, 255, 255], rgb, 0.18));
+  const navActiveBg = isDark
+    ? `rgba(${clampByte(r)}, ${clampByte(g)}, ${clampByte(b)}, 0.34)`
+    : rgbToHex(...mixRgb([255, 255, 255], rgb, 0.24));
+
+  // Enforce >= 5.6:1 contrast for active text & icons against the tint background
+  const navFgBase = isDark ? mixRgb(rgb, [255, 255, 255], 0.55) : mixRgb(rgb, [0, 0, 0], 0.34);
+  const navFgRgb = ensureAccessibleFg(navFgBase, navBgComposite, isDark, 5.6);
 
   const primaryHex = rgbToHex(primary[0], primary[1], primary[2]);
+  const hoverHex = rgbToHex(hover[0], hover[1], hover[2]);
+  const contrastHex = rgbToHex(contrastRgb[0], contrastRgb[1], contrastRgb[2]);
   const navFgHex = rgbToHex(navFgRgb[0], navFgRgb[1], navFgRgb[2]);
+  const dropBg = isDark
+    ? `rgba(${clampByte(r)}, ${clampByte(g)}, ${clampByte(b)}, 0.08)`
+    : rgbToHex(...mixRgb([255, 255, 255], rgb, 0.06));
+  const dropBorder = isDark
+    ? `rgba(${clampByte(r)}, ${clampByte(g)}, ${clampByte(b)}, 0.42)`
+    : rgbToHex(...mixRgb([255, 255, 255], rgb, 0.38));
+
   root.style.setProperty('--accent', primaryHex);
-  root.style.setProperty('--accent-hover', rgbToHex(hover[0], hover[1], hover[2]));
+  root.style.setProperty('--accent-hover', hoverHex);
   root.style.setProperty('--accent-active', rgbToHex(active[0], active[1], active[2]));
-  root.style.setProperty('--accent-contrast', contrast);
+  root.style.setProperty('--accent-contrast', contrastHex);
   root.style.setProperty('--accent-subtle', subtle);
   root.style.setProperty('--accent-nav-bg', navBg);
   root.style.setProperty('--accent-nav-fg', navFgHex);
+  root.style.setProperty('--zz-acc', primaryHex);
+  root.style.setProperty('--zz-acc-hover', hoverHex);
+  root.style.setProperty('--zz-acc-ink', navFgHex);
+  root.style.setProperty('--zz-acc-bg', subtle);
+  root.style.setProperty('--zz-nav-on-bg', navBg);
+  root.style.setProperty('--zz-nav-on-fg', navFgHex);
+  root.style.setProperty('--zz-nav-solid-bg', primaryHex);
+  root.style.setProperty('--zz-nav-solid-fg', contrastHex);
+  root.style.setProperty('--zz-selected-bg', navBg);
+  root.style.setProperty('--zz-selected-hover', navHoverBg);
+  root.style.setProperty('--zz-selected-active', navActiveBg);
+  root.style.setProperty('--zz-selected-fg', navFgHex);
+  root.style.setProperty('--zz-chip-on-bg', navBg);
+  root.style.setProperty('--zz-chip-on-fg', navFgHex);
+  root.style.setProperty('--zz-row-sel-bg', navBg);
+  root.style.setProperty('--zz-row-key-bg', navHoverBg);
+  root.style.setProperty('--zz-dropzone-bg', dropBg);
+  root.style.setProperty('--zz-dropzone-border', dropBorder);
   root.style.setProperty('--status-running-fg', navFgHex);
   root.style.setProperty('--status-running-bg', navBg);
 }
@@ -201,6 +267,9 @@ function handleActionKeyUp(event: React.KeyboardEvent<HTMLElement>, onActivate: 
 export function AppShell() {
   const activeNav = useAppStore((s) => s.activeNav);
   const activeQuickAccess = useAppStore((s) => s.activeQuickAccess);
+  const activeDiskPath = useAppStore((s) => s.activeDiskPath);
+  const autoCheckUpdates = useAppStore((s) => s.autoCheckUpdates);
+  const pushToast = useToastStore((s) => s.push);
   const theme = useAppStore((s) => s.theme);
   const accent = useAppStore((s) => s.accent);
   const density = useAppStore((s) => s.density);
@@ -230,7 +299,6 @@ export function AppShell() {
   const browseViewMode = useBrowseStore((s) => s.viewMode);
   const browseCanEdit = useBrowseStore((s) => s.canEditArchive);
   const browseHasSelection = useBrowseStore((s) => s.hasSelection);
-  const browseTelemetry = useBrowseStore((s) => s.telemetry);
   const browseHandlers = useBrowseStore((s) => s.handlers);
   const searchFocusTick = useBrowseStore((s) => s.searchInputFocusTick);
 
@@ -251,6 +319,7 @@ export function AppShell() {
   const [droppedExtractBatch, setDroppedExtractBatch] = useState<string[]>([]);
   const [droppedExtractMode, setDroppedExtractMode] = useState<'smart' | 'here' | 'archiveFolder' | undefined>(undefined);
   const [droppedBrowseArchive, setDroppedBrowseArchive] = useState<string | null>(null);
+  const [systemDisks, setSystemDisks] = useState<SystemDiskInfo[]>([]);
   const [miniArchivePath, setMiniArchivePath] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
     const params = new URLSearchParams(window.location.search);
@@ -319,11 +388,59 @@ export function AppShell() {
     };
     syncWindowsAccent();
     window.addEventListener('focus', syncWindowsAccent);
+    const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
+    mq?.addEventListener?.('change', syncWindowsAccent);
     return () => {
       cancelled = true;
       window.removeEventListener('focus', syncWindowsAccent);
+      mq?.removeEventListener?.('change', syncWindowsAccent);
     };
   }, [locale, theme, accent, density, reducedMotion]);
+
+  // Disable native WebView right-click context menu globally
+  useEffect(() => {
+    const suppressNativeMenu = (e: MouseEvent) => {
+      e.preventDefault();
+    };
+    window.addEventListener('contextmenu', suppressNativeMenu);
+    return () => window.removeEventListener('contextmenu', suppressNativeMenu);
+  }, []);
+
+  // Load mounted OS disks for Quick Access sidebar & in-app File Explorer
+  useEffect(() => {
+    let active = true;
+    void listSystemDisks()
+      .then((disks) => {
+        if (active) setSystemDisks(disks);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Automatic silent startup update check (Tauri desktop only)
+  useEffect(() => {
+    if (!isTauriRuntime() || !autoCheckUpdates) return;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      void checkAppUpdate(runtimeMeta.version)
+        .then((res) => {
+          if (active && res.updateAvailable) {
+            pushToast({
+              tone: 'info',
+              title: locale === 'en' ? `Update available: v${res.latestVersion}` : `Pembaruan tersedia: v${res.latestVersion}`,
+              description: locale === 'en' ? 'Open Settings to download & install.' : 'Buka Pengaturan untuk mengunduh & memasang.',
+            });
+          }
+        })
+        .catch(() => {});
+    }, 3500);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [autoCheckUpdates, locale, pushToast, runtimeMeta.version]);
 
   // Global ZetaZip shortcuts: Ctrl+F focuses Search, Ctrl+, opens Settings
   useEffect(() => {
@@ -535,34 +652,15 @@ export function AppShell() {
     }
   }, [isMaximized, setIsMaximized]);
 
-  const handleOpenAnotherArchive = useCallback(async () => {
-    if (browseHandlers?.onOpenPicker) {
-      setActiveNav('browse');
-      browseHandlers.onOpenPicker();
-      return;
-    }
-    const picked = await pickFilesDialog({
-      multiple: false,
-      directory: false,
-      title: t.browse.pickArchive,
-      filters: [{ name: 'Archives', extensions: ARCHIVE_PICKER_EXTENSIONS }],
-    });
-    if (picked[0]) {
-      openArchiveTab({
-        path: picked[0],
-        name: splitPathDirAndName(picked[0]).name || picked[0],
-        encrypted: false,
-      });
-      setDroppedBrowseArchive(picked[0]);
-      setActiveNav('browse');
-    }
-  }, [browseHandlers, openArchiveTab, setActiveNav, t.browse.pickArchive]);
+  const handleOpenAnotherArchive = useCallback(() => {
+    // Open ZetaZip's built-in File Explorer view (This PC: Quick Access + All Disks)
+    setActiveQuickAccess('this-pc', null);
+  }, [setActiveQuickAccess]);
 
   const runningJobs = useMemo(
     () => Object.values(jobs).filter((j) => j.status === 'running' || j.status === 'queued'),
     [jobs]
   );
-  const primaryRunning = runningJobs[0];
   const isCompactMode = Boolean(miniArchivePath || quickCompressTask || batchExtractTask);
 
   const activeTabRecord = useMemo(
@@ -591,6 +689,7 @@ export function AppShell() {
             role="button"
             tabIndex={0}
             data-testid={`sidebar-folder-${node.path.replace(/\//g, '-')}`}
+            data-tree="true"
             className={`zz-nav ${isActive ? 'on' : ''}`}
             style={{ paddingLeft: `${paddingLeft}px` }}
             onClick={() => {
@@ -662,6 +761,11 @@ export function AppShell() {
           onOpenInExtract={(path) => {
             setDroppedExtractArchive(path);
             setActiveNav('extract');
+          }}
+          onOpenChecksum={(path) => {
+            setHashTargetPath(path);
+            setToolsTab('checksum');
+            setActiveNav('tools');
           }}
         />
       </Box>
@@ -741,49 +845,8 @@ export function AppShell() {
 
       {showBrowseBars ? (
         <>
-          {/* Row 2: 48px Action Toolbar (exact match to ZetaZip/Main.dc.html & Light.dc.html) */}
+          {/* Row 2: 48px Action Toolbar matching Design-Baru Browse */}
           <Box className="zz-toolbar" data-testid="browse-toolbar">
-            <Box
-              role="button"
-              tabIndex={0}
-              className="zz-tbtn"
-              data-testid="toolbar-new-archive"
-              onClick={() => setActiveNav('create')}
-              onKeyDown={(e) => handleActionKeyDown(e, () => setActiveNav('create'))}
-              onKeyUp={(e) => handleActionKeyUp(e, () => setActiveNav('create'))}
-            >
-              <Icon name="plus" size={16} />
-              <Text>{t.browse.newArchiveBtn}</Text>
-            </Box>
-
-            <Box
-              role="button"
-              tabIndex={browseArchivePath && browseCanEdit && !activeQuickAccess ? 0 : -1}
-              aria-disabled={!browseArchivePath || !browseCanEdit || Boolean(activeQuickAccess) ? 'true' : undefined}
-              className="zz-tbtn"
-              data-testid="browse-add-btn"
-              onClick={() => {
-                if (browseArchivePath && browseCanEdit && !activeQuickAccess) {
-                  browseHandlers?.onAddFiles();
-                }
-              }}
-              onKeyDown={(e) => {
-                if (browseArchivePath && browseCanEdit && !activeQuickAccess) {
-                  handleActionKeyDown(e, () => browseHandlers?.onAddFiles());
-                }
-              }}
-              onKeyUp={(e) => {
-                if (browseArchivePath && browseCanEdit && !activeQuickAccess) {
-                  handleActionKeyUp(e, () => browseHandlers?.onAddFiles());
-                }
-              }}
-            >
-              <Icon name="file-plus" size={16} />
-              <Text>{t.browse.addBtn}</Text>
-            </Box>
-
-            <Box className="zz-tdiv" aria-hidden="true" />
-
             <Box
               role="button"
               tabIndex={0}
@@ -816,8 +879,49 @@ export function AppShell() {
               }
             >
               <Icon name="extract" size={16} />
-              <Text style={{ color: '#ffffff', fontWeight: 500 }}>{t.browse.extractToBtn}</Text>
+              <Text style={{ color: '#ffffff', fontWeight: 500, fontSize: '13px' }}>{t.browse.extractToBtn}</Text>
             </Box>
+
+            <Box
+              role="button"
+              tabIndex={browseArchivePath && browseCanEdit && !activeQuickAccess ? 0 : -1}
+              aria-disabled={!browseArchivePath || !browseCanEdit || Boolean(activeQuickAccess) ? 'true' : undefined}
+              className="zz-tbtn"
+              data-testid="browse-add-btn"
+              onClick={() => {
+                if (browseArchivePath && browseCanEdit && !activeQuickAccess) {
+                  browseHandlers?.onAddFiles();
+                }
+              }}
+              onKeyDown={(e) => {
+                if (browseArchivePath && browseCanEdit && !activeQuickAccess) {
+                  handleActionKeyDown(e, () => browseHandlers?.onAddFiles());
+                }
+              }}
+              onKeyUp={(e) => {
+                if (browseArchivePath && browseCanEdit && !activeQuickAccess) {
+                  handleActionKeyUp(e, () => browseHandlers?.onAddFiles());
+                }
+              }}
+            >
+              <Icon name="plus" size={16} />
+              <Text style={{ fontSize: '13px' }}>{locale === 'en' ? 'Add' : 'Tambah'}</Text>
+            </Box>
+
+            <Box
+              role="button"
+              tabIndex={0}
+              className="zz-tbtn"
+              data-testid="toolbar-new-archive"
+              onClick={() => setActiveNav('create')}
+              onKeyDown={(e) => handleActionKeyDown(e, () => setActiveNav('create'))}
+              onKeyUp={(e) => handleActionKeyUp(e, () => setActiveNav('create'))}
+            >
+              <Icon name="folder-plus" size={16} />
+              <Text style={{ fontSize: '13px' }}>{t.browse.newArchiveBtn}</Text>
+            </Box>
+
+            <Box className="zz-tdiv" aria-hidden="true" />
 
             <Box
               role="button"
@@ -840,7 +944,7 @@ export function AppShell() {
               }}
             >
               <Icon name="shield" size={16} />
-              <Text>{t.browse.testBtn}</Text>
+              <Text style={{ fontSize: '13px' }}>{locale === 'en' ? 'Test archive' : t.browse.testBtn}</Text>
             </Box>
 
             <Box
@@ -870,7 +974,7 @@ export function AppShell() {
               }}
             >
               <Icon name="trash" size={16} />
-              <Text>{t.browse.deleteBtn}</Text>
+              <Text style={{ fontSize: '13px' }}>{t.browse.deleteBtn}</Text>
             </Box>
 
             <Box className="zz-toolbar-right">
@@ -903,7 +1007,7 @@ export function AppShell() {
                     <Icon name="close" size={12} />
                   </Box>
                 ) : (
-                  <Kbd accent>{theme === 'light' ? 'Ctrl+F' : 'Ctrl F'}</Kbd>
+                  <Kbd>Ctrl+F</Kbd>
                 )}
               </Box>
 
@@ -985,14 +1089,30 @@ export function AppShell() {
             </Box>
 
             <Box className="zz-address-bar" data-testid="browse-address-bar">
-              <Icon name={activeQuickAccess ? 'folder' : 'archive-box'} size={16} style={{ color: 'var(--zz-t3)' }} />
+              <Icon
+                name={
+                  activeQuickAccess === 'disk'
+                    ? 'hard-drive'
+                    : activeQuickAccess === 'this-pc'
+                      ? 'desktop'
+                      : activeQuickAccess
+                        ? 'folder'
+                        : 'archive-box'
+                }
+                size={16}
+                style={{ color: 'var(--zz-t3)' }}
+              />
               {activeQuickAccess ? (
-                <Text style={{ color: 'var(--zz-t1)', fontSize: '14px' }}>
+                <Text style={{ color: 'var(--zz-t1)', fontSize: '13px' }}>
                   {activeQuickAccess === 'desktop'
                     ? t.nav.desktop
                     : activeQuickAccess === 'downloads'
                       ? t.nav.downloads
-                      : t.nav.documents}
+                      : activeQuickAccess === 'documents'
+                        ? t.nav.documents
+                        : activeQuickAccess === 'this-pc'
+                          ? locale === 'en' ? 'This PC — File Explorer' : 'PC Ini — Penjelajah Berkas'
+                          : activeDiskPath ?? (locale === 'en' ? 'Local Disk' : 'Disk Lokal')}
                 </Text>
               ) : browseArchiveName ? (
                 <>
@@ -1033,6 +1153,7 @@ export function AppShell() {
                   {t.browse.emptyTitle}
                 </Text>
               )}
+              <Icon name="chevron-down" size={14} style={{ marginLeft: 'auto', color: 'var(--zz-t3)' }} />
             </Box>
 
             <Box className="zz-filter-chips" role="group" aria-label="Category filter">
@@ -1057,7 +1178,6 @@ export function AppShell() {
                     onKeyDown={(e) => handleActionKeyDown(e, () => setCategoryFilter(chip.id))}
                     onKeyUp={(e) => handleActionKeyUp(e, () => setCategoryFilter(chip.id))}
                   >
-                    {isOn ? <Icon name="check" size={14} /> : null}
                     <Text style={{ fontSize: '13px', color: 'inherit' }}>{chip.label}</Text>
                   </Box>
                 );
@@ -1137,6 +1257,7 @@ export function AppShell() {
                   <Box className="zz-nav-group" role="tablist" aria-orientation="vertical" style={{ marginBottom: '24px' }}>
                     {WORKSPACE_NAV_ITEMS.map((item) => {
                       const isActive = item.id === activeNav && !activeQuickAccess;
+                      const isSolidActive = isActive && item.id === 'queue';
                       return (
                         <Box
                           key={item.id}
@@ -1145,6 +1266,7 @@ export function AppShell() {
                           aria-selected={isActive}
                           data-testid={`sidebar-nav-${item.id}`}
                           data-active={isActive ? 'true' : 'false'}
+                          data-solid={isSolidActive ? 'true' : undefined}
                           className={`zz-nav ${isActive ? 'on' : ''}`}
                           onClick={() => {
                             if (item.id === 'browse') setActiveQuickAccess(null);
@@ -1167,8 +1289,8 @@ export function AppShell() {
                           <Text truncate className="zz-nav-text">
                             {t.nav[item.labelKey]}
                           </Text>
-                          {item.id === 'queue' && runningJobs.length > 0 ? (
-                            <Text className="zz-nav-count">{runningJobs.length}</Text>
+                          {item.id === 'queue' ? (
+                            <Text className="zz-nav-badge">{runningJobs.length}</Text>
                           ) : null}
                         </Box>
                       );
@@ -1191,10 +1313,11 @@ export function AppShell() {
               <Box className="zz-nav-group">
                 {(
                   [
-                    { id: 'desktop', icon: 'desktop', label: t.nav.desktop },
-                    { id: 'downloads', icon: 'extract', label: t.nav.downloads },
-                    { id: 'documents', icon: 'file-text', label: t.nav.documents },
-                  ] as Array<{ id: QuickAccessKind; icon: IconName; label: string }>
+                    { id: 'this-pc', icon: 'desktop', label: locale === 'en' ? 'This PC' : 'PC Ini', color: 'var(--accent)' },
+                    { id: 'desktop', icon: 'desktop', label: t.nav.desktop, color: '#0284c7' },
+                    { id: 'downloads', icon: 'download', label: t.nav.downloads, color: '#0d9488' },
+                    { id: 'documents', icon: 'file-text', label: t.nav.documents, color: '#64748b' },
+                  ] as Array<{ id: QuickAccessKind; icon: IconName; label: string; color: string }>
                 ).map((qa) => {
                   const isOn = activeNav === 'browse' && activeQuickAccess === qa.id;
                   return (
@@ -1204,13 +1327,49 @@ export function AppShell() {
                       tabIndex={0}
                       data-testid={`sidebar-qa-${qa.id}`}
                       className={`zz-nav ${isOn ? 'on' : ''}`}
-                      onClick={() => setActiveQuickAccess(qa.id)}
-                      onKeyDown={(e) => handleActionKeyDown(e, () => setActiveQuickAccess(qa.id))}
-                      onKeyUp={(e) => handleActionKeyUp(e, () => setActiveQuickAccess(qa.id))}
+                      onClick={() => setActiveQuickAccess(qa.id, null)}
+                      onKeyDown={(e) => handleActionKeyDown(e, () => setActiveQuickAccess(qa.id, null))}
+                      onKeyUp={(e) => handleActionKeyUp(e, () => setActiveQuickAccess(qa.id, null))}
                     >
-                      <Icon name={qa.icon} size={16} className="zz-nav-ico" />
+                      <Icon
+                        name={qa.icon}
+                        size={16}
+                        className="zz-nav-ico"
+                        style={!isOn && activeNav === 'browse' && theme === 'light' ? { color: qa.color } : undefined}
+                      />
                       <Text truncate className="zz-nav-text">
                         {qa.label}
+                      </Text>
+                    </Box>
+                  );
+                })}
+                {systemDisks.map((disk) => {
+                  const isDiskOn =
+                    activeNav === 'browse' &&
+                    activeQuickAccess === 'disk' &&
+                    activeDiskPath === disk.rootPath;
+                  return (
+                    <Box
+                      key={disk.rootPath}
+                      role="button"
+                      tabIndex={0}
+                      data-testid={`sidebar-disk-${disk.letter.replace(':', '')}`}
+                      className={`zz-nav ${isDiskOn ? 'on' : ''}`}
+                      onClick={() => setActiveQuickAccess('disk', disk.rootPath)}
+                      onKeyDown={(e) =>
+                        handleActionKeyDown(e, () => setActiveQuickAccess('disk', disk.rootPath))
+                      }
+                      onKeyUp={(e) =>
+                        handleActionKeyUp(e, () => setActiveQuickAccess('disk', disk.rootPath))
+                      }
+                    >
+                      <Icon
+                        name="hard-drive"
+                        size={16}
+                        className="zz-nav-ico"
+                      />
+                      <Text truncate className="zz-nav-text">
+                        {`${disk.label} (${disk.letter})`}
                       </Text>
                     </Box>
                   );
@@ -1225,6 +1384,7 @@ export function AppShell() {
                 aria-selected={activeNav === 'settings'}
                 data-testid="sidebar-nav-settings"
                 data-active={activeNav === 'settings' ? 'true' : 'false'}
+                data-solid={activeNav === 'settings' ? 'true' : undefined}
                 className={`zz-nav ${activeNav === 'settings' ? 'on' : ''}`}
                 onClick={() => setActiveNav('settings')}
                 onKeyDown={(e) => handleActionKeyDown(e, () => setActiveNav('settings'))}
@@ -1247,20 +1407,7 @@ export function AppShell() {
         >
           <Box className="zz-view-panel">
             {miniArchivePath ? (
-              <MiniArchiveView
-                archivePath={miniArchivePath}
-                onExpandToFull={(path) => {
-                  setMiniArchivePath(null);
-                  openArchiveTab({
-                    path,
-                    name: splitPathDirAndName(path).name || path,
-                    encrypted: false,
-                  });
-                  setDroppedBrowseArchive(path);
-                  setActiveNav('browse');
-                  void exitMiniWindowMode();
-                }}
-              />
+              <MiniArchiveView archivePath={miniArchivePath} />
             ) : quickCompressTask ? (
               <QuickCompressView
                 paths={quickCompressTask.paths}
@@ -1293,48 +1440,6 @@ export function AppShell() {
             )}
           </Box>
         </Box>
-      </Box>
-
-      {/* Row 5: 32px Status Bar */}
-      <Box as="footer" className="zz-statusbar" data-testid="app-statusbar">
-        {activeNav === 'browse' && !isCompactMode && browseArchiveName ? (
-          <>
-            <Text style={{ fontSize: '12px', lineHeight: '16px', color: 'inherit' }}>
-              {browseTelemetry.itemCount} items
-            </Text>
-            <Text style={{ fontSize: '12px', lineHeight: '16px', color: 'inherit' }}>
-              {browseTelemetry.selectedCount} selected, {formatBytes(browseTelemetry.selectedBytes, locale)}
-            </Text>
-            <Text variant="mono" style={{ marginLeft: 'auto', fontSize: '12px', lineHeight: '16px', color: 'inherit' }}>
-              {browseTelemetry.formatLabel} · {browseTelemetry.methodLabel}
-            </Text>
-          </>
-        ) : (
-          <>
-            {primaryRunning ? (
-              <Text variant="mono" style={{ fontSize: '12px', lineHeight: '16px', color: 'inherit' }}>
-                {`${runningJobs.length} ${t.statusbar.activeJobs} · ${formatSpeed(primaryRunning.speedBytesPerSec, locale)} · ETA ${formatEta(primaryRunning.etaSeconds)}`}
-              </Text>
-            ) : null}
-            <Text variant="mono" style={{ marginLeft: 'auto', fontSize: '12px', lineHeight: '16px', color: 'inherit' }}>
-              v{runtimeMeta.version}
-            </Text>
-          </>
-        )}
-        {primaryRunning ? (
-          <Box className="zz-status-ready">
-            <Box
-              aria-hidden="true"
-              className="zz-status-dot"
-              style={{
-                backgroundColor: 'var(--accent)',
-              }}
-            />
-            <Text style={{ fontSize: '12px', lineHeight: '16px', color: 'inherit' }}>
-              {locale === 'en' ? 'Working' : 'Berjalan'}
-            </Text>
-          </Box>
-        ) : null}
       </Box>
 
       <ToastViewport />

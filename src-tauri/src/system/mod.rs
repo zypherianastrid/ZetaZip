@@ -95,6 +95,40 @@ pub struct LocalDirListing {
     pub entries: Vec<LocalDirEntry>,
 }
 
+/// Mounted system drive returned for ZetaZip's Quick Access & in-app File Explorer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "../../src/ipc/bindings/")]
+pub struct SystemDiskInfo {
+    pub letter: String,
+    pub label: String,
+    pub root_path: String,
+    #[ts(type = "number")]
+    pub total_bytes: u64,
+    #[ts(type = "number")]
+    pub free_bytes: u64,
+    pub drive_type: String,
+}
+
+/// Result returned by live GitHub Releases auto-update check.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "../../src/ipc/bindings/")]
+pub struct UpdateCheckResult {
+    pub current_version: String,
+    pub latest_version: String,
+    pub update_available: bool,
+    pub release_name: String,
+    pub release_notes: String,
+    pub release_url: String,
+    pub published_at: Option<String>,
+    pub installer_name: Option<String>,
+    pub installer_url: Option<String>,
+    #[ts(type = "number | null")]
+    pub installer_size_bytes: Option<u64>,
+    pub message: String,
+}
+
 #[derive(Default)]
 struct StartupActionBuffer {
     pending: Option<StartupAction>,
@@ -480,6 +514,328 @@ pub fn get_quick_access_dirs() -> QuickAccessDirs {
         downloads: resolve("Downloads"),
         documents: resolve("Documents"),
     }
+}
+
+/// Lists all mounted OS drives (e.g. `C:\`, `D:\`) with label and free/total byte capacity.
+pub fn list_system_disks() -> Vec<SystemDiskInfo> {
+    #[cfg(target_os = "windows")]
+    {
+        extern "system" {
+            fn GetLogicalDrives() -> u32;
+            fn GetDriveTypeW(lp_root_path_name: *const u16) -> u32;
+            fn GetDiskFreeSpaceExW(
+                lp_directory_name: *const u16,
+                lp_free_bytes_available_to_caller: *mut u64,
+                lp_total_number_of_bytes: *mut u64,
+                lp_total_number_of_free_bytes: *mut u64,
+            ) -> i32;
+            fn GetVolumeInformationW(
+                lp_root_path_name: *const u16,
+                lp_volume_name_buffer: *mut u16,
+                n_volume_name_size: u32,
+                lp_volume_serial_number: *mut u32,
+                lp_maximum_component_length: *mut u32,
+                lp_file_system_flags: *mut u32,
+                lp_file_system_name_buffer: *mut u16,
+                n_file_system_name_size: u32,
+            ) -> i32;
+        }
+
+        const DRIVE_REMOVABLE: u32 = 2;
+        const DRIVE_FIXED: u32 = 3;
+        const DRIVE_REMOTE: u32 = 4;
+        const DRIVE_CDROM: u32 = 5;
+        const DRIVE_RAMDISK: u32 = 6;
+
+        let mask = unsafe { GetLogicalDrives() };
+        let mut disks = Vec::new();
+        for idx in 0..26u8 {
+            if (mask & (1u32 << idx)) == 0 {
+                continue;
+            }
+            let ch = (b'A' + idx) as char;
+            let root = format!("{ch}:\\");
+            let root_w: Vec<u16> = root.encode_utf16().chain(std::iter::once(0)).collect();
+            let dtype = unsafe { GetDriveTypeW(root_w.as_ptr()) };
+            if dtype <= 1 {
+                continue;
+            }
+            let drive_type = match dtype {
+                DRIVE_REMOVABLE => "removable",
+                DRIVE_FIXED => "fixed",
+                DRIVE_REMOTE => "network",
+                DRIVE_CDROM => "optical",
+                DRIVE_RAMDISK => "ramdisk",
+                _ => "other",
+            }
+            .to_string();
+
+            let mut label_buf = [0u16; 261];
+            let vol_ok = unsafe {
+                GetVolumeInformationW(
+                    root_w.as_ptr(),
+                    label_buf.as_mut_ptr(),
+                    label_buf.len() as u32,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    0,
+                )
+            };
+            let raw_label = if vol_ok != 0 {
+                let end = label_buf.iter().position(|&c| c == 0).unwrap_or(label_buf.len());
+                String::from_utf16_lossy(&label_buf[..end]).trim().to_string()
+            } else {
+                String::new()
+            };
+            let label = if raw_label.is_empty() {
+                match dtype {
+                    DRIVE_REMOVABLE => "Removable Disk".to_string(),
+                    DRIVE_REMOTE => "Network Drive".to_string(),
+                    DRIVE_CDROM => "CD/DVD Drive".to_string(),
+                    _ => "Local Disk".to_string(),
+                }
+            } else {
+                raw_label
+            };
+
+            let mut free_avail: u64 = 0;
+            let mut total_bytes: u64 = 0;
+            let mut total_free: u64 = 0;
+            let space_ok = unsafe {
+                GetDiskFreeSpaceExW(
+                    root_w.as_ptr(),
+                    &mut free_avail,
+                    &mut total_bytes,
+                    &mut total_free,
+                )
+            };
+            if space_ok == 0 && dtype == DRIVE_CDROM {
+                total_bytes = 0;
+                total_free = 0;
+            }
+            disks.push(SystemDiskInfo {
+                letter: format!("{ch}:"),
+                label,
+                root_path: root,
+                total_bytes,
+                free_bytes: total_free,
+                drive_type,
+            });
+        }
+        disks
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        vec![SystemDiskInfo {
+            letter: "/".to_string(),
+            label: "Root".to_string(),
+            root_path: "/".to_string(),
+            total_bytes: 0,
+            free_bytes: 0,
+            drive_type: "fixed".to_string(),
+        }]
+    }
+}
+
+pub fn parse_semver_tuple(raw: &str) -> (u64, u64, u64) {
+    let clean = raw.trim().trim_start_matches(['v', 'V']);
+    let base = clean.split(['-', '+']).next().unwrap_or(clean);
+    let mut parts = base.split('.');
+    let major = parts.next().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+    let minor = parts.next().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+    let patch = parts.next().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+    (major, minor, patch)
+}
+
+pub fn is_newer_semver(current: &str, latest: &str) -> bool {
+    parse_semver_tuple(latest) > parse_semver_tuple(current)
+}
+
+pub fn parse_github_release_json(
+    current_version: &str,
+    json_body: &str,
+) -> Result<UpdateCheckResult, ArchiveError> {
+    let val: serde_json::Value = serde_json::from_str(json_body)
+        .map_err(|e| ArchiveError::Internal(format!("Invalid release JSON: {e}")))?;
+    let tag_name = val
+        .get("tag_name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim();
+    if tag_name.is_empty() {
+        return Err(ArchiveError::Internal(
+            "Release metadata missing tag_name".to_string(),
+        ));
+    }
+    let latest_version = tag_name.trim_start_matches(['v', 'V']).to_string();
+    let current_clean = current_version.trim().trim_start_matches(['v', 'V']).to_string();
+    let update_available = is_newer_semver(&current_clean, &latest_version);
+    let release_name = val
+        .get("name")
+        .and_then(|v| v.as_str())
+        .unwrap_or(tag_name)
+        .to_string();
+    let release_notes = val
+        .get("body")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .chars()
+        .take(1500)
+        .collect::<String>();
+    let release_url = val
+        .get("html_url")
+        .and_then(|v| v.as_str())
+        .unwrap_or("https://github.com/zypherianastrid/ZetaZip/releases/latest")
+        .to_string();
+    let published_at = val
+        .get("published_at")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
+
+    let mut installer_name = None;
+    let mut installer_url = None;
+    let mut installer_size_bytes = None;
+    if let Some(assets) = val.get("assets").and_then(|v| v.as_array()) {
+        for asset in assets {
+            let name = asset.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            let lower = name.to_ascii_lowercase();
+            if lower.ends_with(".exe") && (lower.contains("setup") || lower.contains("x64") || installer_url.is_none()) {
+                installer_name = Some(name.to_string());
+                installer_url = asset
+                    .get("browser_download_url")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string());
+                installer_size_bytes = asset.get("size").and_then(|v| v.as_u64());
+                if lower.contains("setup") && lower.contains("x64") {
+                    break;
+                }
+            }
+        }
+    }
+
+    let message = if update_available {
+        format!("Update v{latest_version} is available (installed v{current_clean}).")
+    } else {
+        format!("ZetaZip v{current_clean} is up to date.")
+    };
+
+    Ok(UpdateCheckResult {
+        current_version: current_clean,
+        latest_version,
+        update_available,
+        release_name,
+        release_notes,
+        release_url,
+        published_at,
+        installer_name,
+        installer_url,
+        installer_size_bytes,
+        message,
+    })
+}
+
+/// Checks GitHub Releases for a newer ZetaZip installer using system HTTPS curl (zero extra crate bloat).
+pub fn check_github_update(
+    current_version: &str,
+    repo_override: Option<&str>,
+) -> Result<UpdateCheckResult, ArchiveError> {
+    let repo = repo_override
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("zypherianastrid/ZetaZip");
+    let api_url = format!("https://api.github.com/repos/{repo}/releases/latest");
+    let user_agent = format!("ZetaZip/{}", current_version.trim().trim_start_matches('v'));
+
+    let mut cmd = std::process::Command::new("curl.exe");
+    cmd.args([
+        "-fsSL",
+        "--max-time",
+        "12",
+        "-H",
+        "Accept: application/vnd.github+json",
+        "-H",
+        &format!("User-Agent: {user_agent}"),
+        &api_url,
+    ]);
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+
+    let output = cmd.output().map_err(ArchiveError::Io)?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(ArchiveError::Internal(if stderr.is_empty() {
+            "Failed to contact GitHub Releases API".to_string()
+        } else {
+            format!("Update check failed: {stderr}")
+        }));
+    }
+    let body = String::from_utf8_lossy(&output.stdout);
+    parse_github_release_json(current_version, &body)
+}
+
+/// Downloads a verified HTTPS GitHub release installer into `%TEMP%` and launches it.
+pub fn download_and_launch_update(
+    download_url: &str,
+    file_name: &str,
+) -> Result<String, ArchiveError> {
+    let trimmed = download_url.trim();
+    if !(trimmed.starts_with("https://github.com/")
+        || trimmed.starts_with("https://objects.githubusercontent.com/"))
+    {
+        return Err(ArchiveError::InvalidPath(
+            "Only HTTPS GitHub release URLs are permitted for auto-update.".to_string(),
+        ));
+    }
+    let safe_name: String = file_name
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+        .collect();
+    if safe_name.is_empty() || !safe_name.to_ascii_lowercase().ends_with(".exe") {
+        return Err(ArchiveError::InvalidPath(
+            "Invalid installer filename.".to_string(),
+        ));
+    }
+    let dest = std::env::temp_dir().join(format!("zetazip-update-{safe_name}"));
+    let mut cmd = std::process::Command::new("curl.exe");
+    cmd.args([
+        "-fsSL",
+        "--max-time",
+        "120",
+        "-o",
+        &dest.to_string_lossy(),
+        trimmed,
+    ]);
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let output = cmd.output().map_err(ArchiveError::Io)?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(ArchiveError::Internal(if stderr.is_empty() {
+            "Failed to download update installer.".to_string()
+        } else {
+            format!("Installer download failed: {stderr}")
+        }));
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        std::process::Command::new(&dest)
+            .creation_flags(0x0800_0000)
+            .spawn()
+            .map_err(ArchiveError::Io)?;
+    }
+
+    Ok(dest.to_string_lossy().into_owned())
 }
 
 /// [OPTIMASI-19] Lists a local filesystem directory safely for Dual-Pane OS <-> Archive browsing.
@@ -924,5 +1280,39 @@ mod tests {
         assert!(is_compact_action(&single_here));
         assert!(is_compact_action(&single_smart));
         assert!(is_compact_action(&single_compress));
+    }
+
+    #[test]
+    fn semver_comparison_and_github_release_parsing_work() {
+        assert!(is_newer_semver("1.7.0", "1.8.0"));
+        assert!(is_newer_semver("1.7.0", "v1.7.1"));
+        assert!(!is_newer_semver("1.7.0", "v1.7.0"));
+        assert!(!is_newer_semver("2.0.0", "1.9.9"));
+
+        let sample = r#"{
+            "tag_name": "v1.8.0",
+            "name": "ZetaZip v1.8.0",
+            "body": "Bug fixes and faster UI",
+            "html_url": "https://github.com/zypherianastrid/ZetaZip/releases/tag/v1.8.0",
+            "published_at": "2026-12-23T00:00:00Z",
+            "assets": [
+                {
+                    "name": "ZetaZip_1.8.0_x64-setup.exe",
+                    "browser_download_url": "https://github.com/zypherianastrid/ZetaZip/releases/download/v1.8.0/ZetaZip_1.8.0_x64-setup.exe",
+                    "size": 4100000
+                }
+            ]
+        }"#;
+        let parsed = parse_github_release_json("1.7.0", sample).expect("valid release JSON");
+        assert!(parsed.update_available);
+        assert_eq!(parsed.latest_version, "1.8.0");
+        assert_eq!(parsed.installer_name.as_deref(), Some("ZetaZip_1.8.0_x64-setup.exe"));
+        assert_eq!(parsed.installer_size_bytes, Some(4100000));
+    }
+
+    #[test]
+    fn list_system_disks_returns_non_empty_on_windows() {
+        let disks = list_system_disks();
+        assert!(!disks.is_empty(), "Expected at least one mounted disk");
     }
 }

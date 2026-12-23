@@ -97,10 +97,10 @@
     color: var(--zz-selected-fg);
   }
 
-  /* DataTable - matches Browse.dc.html .th / .tr */
+  /* DataTable - crisp bordered card matching Design-Baru */
   .ap-table-card {
-    background-color: var(--zz-pane);
-    border: 0;
+    background-color: var(--zz-card-bg);
+    border: 1px solid var(--zz-card-border);
     border-radius: 12px;
     box-shadow: var(--shadow-sm);
     overflow: hidden;
@@ -112,14 +112,14 @@
   .ap-table-header {
     display: grid;
     align-items: center;
-    height: 36px;
-    padding: 0 34px 0 18px;
+    height: 38px;
+    padding: 0 16px;
     gap: 12px;
     color: var(--zz-t3);
-    font-size: 13px;
-    font-weight: 400;
-    background-color: var(--zz-pane);
-    border-bottom: 0;
+    font-size: 12px;
+    font-weight: 500;
+    background-color: var(--zz-side);
+    border-bottom: 1px solid var(--zz-row-divider);
     flex: none;
     overflow: hidden;
     user-select: none;
@@ -141,7 +141,7 @@
     cursor: pointer;
     min-width: 28px;
     min-height: 28px;
-    padding: 4px 2px;
+    padding: 4px 0;
     border-radius: var(--radius-xs);
     transition: color var(--duration-fast) var(--ease-standard);
   }
@@ -167,16 +167,16 @@
 
   .ap-table-row {
     position: absolute;
-    left: 6px;
-    right: 22px;
+    left: 0;
+    right: 0;
     top: 0;
     display: grid;
     align-items: center;
     height: 40px;
-    padding: 0 12px;
+    padding: 0 16px;
     gap: 12px;
-    border-radius: 8px;
-    border-bottom: 0;
+    border-radius: 0;
+    border-bottom: 1px solid var(--zz-row-divider);
     cursor: pointer;
     transition: background-color 120ms cubic-bezier(0.22, 1, 0.36, 1);
   }

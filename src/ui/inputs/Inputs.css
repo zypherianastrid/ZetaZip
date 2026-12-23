@@ -7,27 +7,28 @@
   }
 
   .ap-field-box {
-    min-height: var(--control-height);
+    min-height: 36px;
     padding: 0 12px;
     border-radius: 8px;
-    background-color: var(--zz-control-rest);
-    border: 0;
-    border-width: 0;
+    background-color: var(--zz-input-bg);
+    border: 1px solid var(--zz-input-border);
     display: flex;
     align-items: center;
     gap: 8px;
     color: var(--zz-t1);
     transition: background-color var(--duration-fast) var(--ease-standard),
+      border-color var(--duration-fast) var(--ease-standard),
       box-shadow var(--duration-fast) var(--ease-out);
   }
 
   .ap-field-box:hover:not([data-disabled='true']):not(:focus-within) {
-    background-color: var(--zz-control-hover);
+    background-color: var(--zz-input-bg);
+    border-color: var(--border-strong);
   }
 
   .ap-field-box:focus-within:not([data-disabled='true']) {
-    box-shadow: inset 0 0 0 1.5px var(--accent),
-      0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
   }
 
   .ap-field-box[data-invalid='true'] {
@@ -110,12 +111,12 @@
     align-items: center;
     gap: 6px;
     padding: 5px 10px;
-    min-height: var(--control-height);
+    min-height: 36px;
     border-radius: 8px;
-    background-color: var(--zz-control-rest);
-    border: 0;
-    border-width: 0;
+    background-color: var(--zz-input-bg);
+    border: 1px solid var(--zz-input-border);
     transition: background-color var(--duration-fast) var(--ease-standard),
+      border-color var(--duration-fast) var(--ease-standard),
       box-shadow var(--duration-fast) var(--ease-out);
   }
 

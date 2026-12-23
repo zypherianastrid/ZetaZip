@@ -23,8 +23,11 @@ export interface DataTableProps<T> {
   getRowKey: (row: T) => string;
   selectedKey?: string | null;
   onSelectRow?: (row: T) => void;
+  onDoubleClickRow?: (row: T) => void;
   onRowContextMenu?: (row: T, x: number, y: number) => void;
+  onClearSelection?: () => void;
   height?: number;
+  fillHeight?: boolean;
   rowHeight?: number;
   'data-testid'?: string;
 }
@@ -35,8 +38,11 @@ export function DataTable<T>({
   getRowKey,
   selectedKey,
   onSelectRow,
+  onDoubleClickRow,
   onRowContextMenu,
+  onClearSelection,
   height = 280,
+  fillHeight = false,
   rowHeight = 40,
   'data-testid': testId,
 }: DataTableProps<T>) {
@@ -51,10 +57,28 @@ export function DataTable<T>({
   const [sortKey, setSortKey] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<SortDirection>('asc');
   const [scrollTop, setScrollTop] = useState(0);
+  const [measuredHeight, setMeasuredHeight] = useState(height);
   const headerRef = useRef<HTMLElement | null>(null);
   const viewportRef = useRef<HTMLElement | null>(null);
   const dragState = useRef<{ key: string; startX: number; startW: number; minW: number } | null>(null);
   const resizeListenersRef = useRef<{ move: (e: MouseEvent) => void; up: () => void } | null>(null);
+
+  useEffect(() => {
+    if (!fillHeight) {
+      setMeasuredHeight(height);
+      return;
+    }
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const sync = () => {
+      if (vp.clientHeight > 0) setMeasuredHeight(vp.clientHeight);
+    };
+    sync();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(sync);
+    ro.observe(vp);
+    return () => ro.disconnect();
+  }, [fillHeight, height]);
 
   // [OPTIMASI-08] Clean up active column resize listeners if component unmounts mid-drag
   useEffect(() => {
@@ -137,10 +161,11 @@ export function DataTable<T>({
     window.addEventListener('mouseup', onUp);
   };
 
+  const effectiveHeight = fillHeight ? Math.max(measuredHeight, 120) : height;
   const totalHeight = sortedRows.length * rowHeight;
   const overscan = 4;
   const startIdx = Math.max(0, Math.floor(scrollTop / rowHeight) - overscan);
-  const visibleCount = Math.ceil(height / rowHeight) + overscan * 2;
+  const visibleCount = Math.ceil(effectiveHeight / rowHeight) + overscan * 2;
   const endIdx = Math.min(sortedRows.length, startIdx + visibleCount);
   const visibleRows = sortedRows.slice(startIdx, endIdx);
 
@@ -170,7 +195,12 @@ export function DataTable<T>({
   };
 
   return (
-    <Box role="table" className="ap-table-card" data-testid={testId}>
+    <Box
+      role="table"
+      className="ap-table-card"
+      data-testid={testId}
+      style={fillHeight ? { flex: 1, height: '100%', minHeight: 0 } : undefined}
+    >
       <Box role="rowgroup">
         <Box ref={headerRef} role="row" className="ap-table-header" style={{ gridTemplateColumns }}>
         {columns.map((col, idx) => {
@@ -219,13 +249,22 @@ export function DataTable<T>({
         containerRole="presentation"
         viewportRole="rowgroup"
         viewportRef={viewportRef}
-        style={{ height: `${height}px` }}
+        style={fillHeight ? { flex: 1, minHeight: 0 } : { height: `${height}px` }}
         onScrollViewport={(top, left) => {
           setScrollTop(top);
           if (headerRef.current) headerRef.current.scrollLeft = left;
         }}
       >
-        <Box style={{ position: 'relative', height: `${totalHeight}px` }}>
+        <Box
+          style={{ position: 'relative', minHeight: '100%', height: `${Math.max(totalHeight, 100)}px` }}
+          onMouseDown={(e) => {
+            if (e.button !== 0 || !onClearSelection) return;
+            const target = e.target as HTMLElement | null;
+            if (!target?.closest('[role="row"]')) {
+              onClearSelection();
+            }
+          }}
+        >
           {visibleRows.map((row, offsetIdx) => {
             const index = startIdx + offsetIdx;
             const key = getRowKey(row);
@@ -245,14 +284,19 @@ export function DataTable<T>({
                   transform: `translateY(${index * rowHeight}px)`,
                 }}
                 onClick={() => onSelectRow?.(row)}
+                onDoubleClick={() => onDoubleClickRow?.(row)}
                 onContextMenu={(e) => {
                   if (!onRowContextMenu) return;
                   e.preventDefault();
-                  onSelectRow?.(row);
+                  e.stopPropagation();
                   onRowContextMenu(row, e.clientX, e.clientY);
                 }}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (onDoubleClickRow) onDoubleClickRow(row);
+                    else onSelectRow?.(row);
+                  } else if (e.key === ' ') {
                     e.preventDefault();
                     onSelectRow?.(row);
                   } else if (e.key === 'ArrowDown') {

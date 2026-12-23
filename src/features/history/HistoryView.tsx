@@ -4,7 +4,7 @@ import {
   Box,
   Button,
   ConfirmDialog,
-  EmptyState,
+  HistoryEmptyArtwork,
   Icon,
   IconButton,
   ScrollArea,
@@ -119,104 +119,105 @@ export function HistoryView({ onOpenInBrowse }: HistoryViewProps) {
 
   return (
     <Stack gap="0" flex={1} style={{ minHeight: 0 }} data-testid="history-view">
-      <Stack
-        direction="row"
-        align="center"
-        justify="space-between"
-        gap="12px"
-        wrap="wrap"
-        style={{
-          padding: '18px 24px 14px',
-          borderBottom: '0.5px solid var(--zz-hair)',
-          flex: 'none',
-        }}
-      >
-        <Stack gap="4px">
-          <Text as="h1" variant="h1">
-            {t.history.title}
-          </Text>
-          <Text tone="muted">{t.history.subtitle}</Text>
+      {/* Header + Filter Controls matching QueueView */}
+      <Stack gap="12px" className="zz-page-header" style={{ paddingBottom: '16px' }}>
+        <Stack direction="row" align="center" justify="space-between" gap="12px" wrap="wrap">
+          <Stack gap="2px">
+            <Text as="h1" variant="h1">
+              {t.history.title}
+            </Text>
+            <Text tone="muted">{t.history.subtitle}</Text>
+          </Stack>
+
+          {history.length > 0 ? (
+            <Stack direction="row" gap="8px">
+              <Button
+                size="sm"
+                variant="secondary"
+                icon="copy"
+                onClick={() => void handleExportCsv()}
+                data-testid="history-export-csv"
+              >
+                {locale === 'en' ? 'Export CSV' : 'Ekspor CSV'}
+              </Button>
+              <Button
+                variant="danger"
+                size="sm"
+                icon="trash"
+                onClick={() => {
+                  if (confirmClearHistory) {
+                    setConfirmClearOpen(true);
+                  } else {
+                    clearHistory();
+                  }
+                }}
+                data-testid="history-clear-btn"
+              >
+                {t.history.clearBtn}
+              </Button>
+            </Stack>
+          ) : null}
         </Stack>
 
-        {history.length > 0 ? (
-          <Stack direction="row" gap="8px">
-            <Button
-              size="sm"
-              icon="copy"
-              onClick={() => void handleExportCsv()}
-              data-testid="history-export-csv"
-            >
-              {locale === 'en' ? 'Export CSV' : 'Ekspor CSV'}
-            </Button>
-            <Button
-              variant="danger"
-              size="sm"
-              icon="trash"
-              onClick={() => {
-                if (confirmClearHistory) {
-                  setConfirmClearOpen(true);
-                } else {
-                  clearHistory();
-                }
-              }}
-              data-testid="history-clear-btn"
-            >
-              {t.history.clearBtn}
-            </Button>
-          </Stack>
-        ) : null}
-      </Stack>
-
-      <Stack
-        direction="row"
-        align="center"
-        gap="12px"
-        wrap="wrap"
-        style={{
-          padding: '12px 24px',
-          borderBottom: '0.5px solid var(--zz-hair)',
-          flex: 'none',
-        }}
-      >
-        <Box style={{ width: '300px' }}>
-          <SearchField
-            value={search}
-            onChange={setSearch}
-            placeholder={t.history.searchPlaceholder}
-            data-testid="history-search"
+        <Stack direction="row" align="center" justify="space-between" gap="12px" wrap="wrap">
+          <Box style={{ width: '300px' }}>
+            <SearchField
+              value={search}
+              onChange={setSearch}
+              placeholder={t.history.searchPlaceholder}
+              data-testid="history-search"
+            />
+          </Box>
+          <SegmentedControl
+            value={filter}
+            onChange={setFilter}
+            className="ap-solid-segmented"
+            options={[
+              { value: 'all', label: `${locale === 'en' ? 'All' : 'Semua'} (${history.length})`, icon: 'history' },
+              {
+                value: 'completed',
+                label: `${locale === 'en' ? 'Done' : 'Selesai'} (${history.filter((h) => h.status === 'completed').length})`,
+                icon: 'check',
+              },
+              {
+                value: 'failed',
+                label: `${locale === 'en' ? 'Failed/Cancelled' : 'Gagal/Batal'} (${history.filter((h) => h.status !== 'completed').length})`,
+                icon: 'error',
+              },
+            ]}
           />
-        </Box>
-        <SegmentedControl
-          value={filter}
-          onChange={setFilter}
-          options={[
-            { value: 'all', label: `${locale === 'en' ? 'All' : 'Semua'} (${history.length})`, icon: 'history' },
-            {
-              value: 'completed',
-              label: `${locale === 'en' ? 'Done' : 'Selesai'} (${history.filter((h) => h.status === 'completed').length})`,
-              icon: 'check',
-            },
-            {
-              value: 'failed',
-              label: `${locale === 'en' ? 'Failed/Cancelled' : 'Gagal/Batal'} (${history.filter((h) => h.status !== 'completed').length})`,
-              icon: 'error',
-            },
-          ]}
-        />
+        </Stack>
       </Stack>
 
       {filtered.length === 0 ? (
-        <Box className="ap-card" style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-          <EmptyState
-            icon="history"
-            surface="quiet"
-            title={t.history.emptyTitle}
-            description={t.history.emptyDesc}
-          />
+        <Box style={{ padding: '16px 24px 24px', flex: 1, display: 'flex', minHeight: 0 }}>
+          <Box
+            className="ap-card"
+            style={{
+              flex: 1,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '12px',
+              minHeight: 0,
+              textAlign: 'center',
+              padding: '32px 24px',
+            }}
+            data-testid="history-empty-state"
+          >
+            <HistoryEmptyArtwork size={112} />
+            <Text variant="title" weight="semibold" style={{ fontSize: '16px', color: 'var(--zz-t1)' }}>
+              {t.history.emptyTitle}
+            </Text>
+            <Text tone="muted" style={{ maxWidth: '380px', fontSize: '13px' }}>
+              {t.history.emptyDesc}
+            </Text>
+          </Box>
         </Box>
       ) : (
         <ScrollArea style={{ flex: 1 }}>
-          <Stack gap="6px" style={{ paddingRight: '10px' }}>
+          <Stack gap="10px" style={{ padding: '16px 24px 24px' }}>
             {filtered.map((item) => {
               const badgeTone =
                 item.status === 'completed'
@@ -226,10 +227,10 @@ export function HistoryView({ onOpenInBrowse }: HistoryViewProps) {
                     : 'waiting';
               const badgeText =
                 item.status === 'completed'
-                  ? 'Selesai'
+                  ? locale === 'en' ? 'Completed' : 'Selesai'
                   : item.status === 'failed'
-                    ? 'Gagal'
-                    : 'Dibatalkan';
+                    ? locale === 'en' ? 'Failed' : 'Gagal'
+                    : locale === 'en' ? 'Cancelled' : 'Dibatalkan';
               const dateText = new Date(item.finishedAt).toLocaleString(
                 locale === 'en' ? 'en-US' : 'id-ID',
                 {

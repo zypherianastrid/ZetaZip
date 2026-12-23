@@ -122,4 +122,15 @@ export {
 
 // Misc
 export { DropZone, type DropZoneProps } from './misc/DropZone';
+export {
+  CreateDropArtwork,
+  ExtractDropArtwork,
+  QueueEmptyArtwork,
+  HistoryEmptyArtwork,
+  MiniZipBadge,
+  BatchDoneBadge,
+  ZetaAppIconTile,
+  ArchiveFormatIcon,
+  FileTypeIcon,
+} from './misc/Artwork';
 export { TitleBar, type TitleBarProps } from './shell/TitleBar';

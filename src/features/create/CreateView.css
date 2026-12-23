@@ -6,12 +6,13 @@
     min-height: 52px;
     padding: 10px 14px;
     border-radius: 10px;
-    background-color: var(--zz-pane);
-    border: 0;
+    background-color: var(--zz-card-bg);
+    border: 1px solid var(--zz-card-border);
     box-shadow: var(--shadow-sm);
     flex: none;
     animation: ap-scale-in var(--duration-fast) var(--ease-out);
-    transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .ap-file-row:hover {
@@ -34,17 +35,18 @@
   .ap-advanced-toggle {
     position: relative;
     z-index: 2;
-    height: 34px;
+    height: 38px;
     display: flex;
     align-items: center;
     justify-content: space-between;
     padding: 0 12px;
     border-radius: 8px;
-    background-color: var(--zz-control-rest);
-    border: 0;
+    background-color: var(--zz-card-bg);
+    border: 1px solid var(--zz-input-border);
     color: var(--zz-t1);
     cursor: pointer;
     transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
       transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
@@ -79,8 +81,8 @@
     gap: 12px;
     padding: 16px;
     border-radius: 10px;
-    background-color: var(--zz-search-bg);
-    border: 0;
+    background-color: var(--zz-preview-bg);
+    border: 1px solid var(--zz-card-border);
     transform-origin: top center;
     animation: ap-panel-expand var(--duration-base) var(--ease-out);
   }
@@ -88,9 +90,8 @@
   .ap-advanced-panel .ap-field-box,
   .ap-advanced-panel .ap-select-trigger,
   .ap-advanced-panel .ap-tag-list {
-    background-color: var(--zz-page);
-    border: 0;
-    border-width: 0;
+    background-color: var(--zz-input-bg);
+    border: 1px solid var(--zz-input-border);
   }
 
   .ap-advanced-panel .ap-field-box:hover:not([data-disabled='true']):not(:focus-within),

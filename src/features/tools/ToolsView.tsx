@@ -4,11 +4,13 @@ import {
   Banner,
   Box,
   Button,
+  Checkbox,
   Grid,
   Icon,
   IconButton,
   PasswordField,
   PathField,
+  ScrollArea,
   Select,
   Slider,
   Stack,
@@ -59,8 +61,19 @@ export function ToolsView({
   const setActiveNav = useAppStore((s) => s.setActiveNav);
   const pushToast = useToastStore((s) => s.push);
   const upsertEvent = useJobStore((s) => s.upsertEvent);
+  const jobsMap = useJobStore((s) => s.jobs);
+  const activeJobCount = Object.values(jobsMap).filter(
+    (j) => j.status === 'running' || j.status === 'queued'
+  ).length;
 
   const [tab, setTab] = useState<ToolsTab>(initialTab);
+  const [selectedAlgos, setSelectedAlgos] = useState<Record<string, boolean>>({
+    blake3: true,
+    sha256: true,
+    sha512: true,
+    md5: true,
+    crc32: true,
+  });
 
   useEffect(() => {
     setTab(initialTab);
@@ -392,11 +405,7 @@ export function ToolsView({
         align="center"
         justify="space-between"
         gap="12px"
-        style={{
-          padding: '18px 24px 14px',
-          borderBottom: '0.5px solid var(--zz-hair)',
-          flex: 'none',
-        }}
+        className="zz-page-header"
       >
         <Stack gap="4px">
           <Text as="h1" variant="h1">
@@ -404,12 +413,20 @@ export function ToolsView({
           </Text>
           <Text tone="muted">{t.tools.subtitle}</Text>
         </Stack>
-        <Button size="sm" icon="queue" onClick={() => setActiveNav('queue')}>
-          {t.tools.backToQueue}
+        <Button
+          size="md"
+          variant="primary"
+          icon="queue"
+          onClick={() => setActiveNav('queue')}
+          data-testid="tools-view-queue-btn"
+          style={{ height: '36px' }}
+        >
+          {activeJobCount > 0 ? `${t.tools.backToQueue} (${activeJobCount})` : t.tools.backToQueue}
         </Button>
       </Stack>
 
-      <Box style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', padding: '12px 24px 20px' }}>
+      <ScrollArea style={{ flex: 1 }}>
+      <Box style={{ display: 'flex', flexDirection: 'column', padding: '14px 24px 24px' }}>
       <Tabs
         value={tab}
         onChange={setTab}
@@ -420,208 +437,322 @@ export function ToolsView({
             label: t.tools.checksumTab,
             icon: 'tag',
             content: (
-              <Box className="ap-card" style={{ padding: '18px' }}>
-                <Stack gap="14px">
-                  <Stack direction="row" align="end" gap="8px">
-                    <Box style={{ flex: 1 }}>
-                      <PathField
-                        label={locale === 'en' ? 'File or folder to hash' : 'File atau folder yang akan diperiksa'}
-                        value={csFile}
-                        onChange={setCsFile}
-                        onBrowse={() =>
-                          void pickFilesDialog({ multiple: false }).then((p) => p[0] && setCsFile(p[0]))
-                        }
-                      />
-                    </Box>
-                    <Button
-                      size="sm"
-                      icon="folder"
-                      onClick={() =>
-                        void pickFilesDialog({ multiple: false, directory: true }).then(
-                          (p) => p[0] && setCsFile(p[0])
-                        )
-                      }
-                    >
-                      Folder
-                    </Button>
-                  </Stack>
-                  <TextField
-                    label={locale === 'en' ? 'Compare expected hash (optional)' : 'Bandingkan dengan hash (opsional)'}
-                    value={csExpected}
-                    onChange={setCsExpected}
-                    placeholder={
-                      locale === 'en'
-                        ? 'Paste expected hash (BLAKE3, SHA-256, MD5, CRC32)'
-                        : 'Tempel hash pembanding (BLAKE3, SHA-256, MD5, CRC32)'
-                    }
-                  />
-                  <Stack direction="row" gap="10px">
-                    <Button
-                      variant="primary"
-                      icon="bolt"
-                      loading={csLoading}
-                      onClick={() => void runChecksum()}
-                      data-testid="tools-checksum-run"
-                    >
-                      {locale === 'en' ? 'Compute Hash' : 'Hitung Checksum'}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      icon="file"
-                      onClick={() => void handleSaveSha256()}
-                      data-testid="tools-save-sha256"
-                    >
-                      {t.tools.saveSha256Btn}
-                    </Button>
-                  </Stack>
+              <Stack gap="14px">
+                {/* Input Controls Card */}
+                <Box className="ap-card" style={{ padding: '14px 18px' }}>
+                  <Stack gap="10px">
+                    <Stack gap="4px">
+                      <Stack direction="row" align="flex-end" gap="8px">
+                        <Box style={{ flex: 1, minWidth: 0 }}>
+                          <PathField
+                            label={locale === 'en' ? 'File or folder to hash' : 'File atau folder yang akan diperiksa'}
+                            value={csFile}
+                            onChange={setCsFile}
+                            leadingIcon="file"
+                            trailingBadge={csResult ? formatBytes(csResult.sizeBytes, locale) : undefined}
+                            separateBrowseButton
+                            browseLabel={locale === 'en' ? 'Browse File' : 'Pilih File'}
+                            onBrowse={() =>
+                              void pickFilesDialog({ multiple: false }).then((p) => p[0] && setCsFile(p[0]))
+                            }
+                          />
+                        </Box>
+                        <Button
+                          size="md"
+                          variant="secondary"
+                          icon="folder"
+                          onClick={() =>
+                            void pickFilesDialog({ multiple: false, directory: true }).then(
+                              (p) => p[0] && setCsFile(p[0])
+                            )
+                          }
+                          style={{ height: '36px' }}
+                        >
+                          {locale === 'en' ? 'Browse Folder' : 'Pilih Folder'}
+                        </Button>
+                      </Stack>
+                      <Text variant="caption" tone="muted" style={{ fontSize: '12px' }}>
+                        {locale === 'en' ? 'or drag and drop a file/folder here' : 'atau seret file/folder ke sini'}
+                      </Text>
+                    </Stack>
 
-                  {csResult ? (
-                    <Box
-                      data-testid="tools-checksum-result"
+                    <TextField
+                      label={locale === 'en' ? 'Compare with expected hash (optional)' : 'Bandingkan dengan hash (opsional)'}
+                      value={csExpected}
+                      onChange={setCsExpected}
+                      placeholder={
+                        locale === 'en'
+                          ? 'Paste expected hash to verify integrity (BLAKE3, SHA-256, MD5...)'
+                          : 'Tempel hash pembanding untuk verifikasi integritas (BLAKE3, SHA-256, MD5...)'
+                      }
+                    />
+
+                    <Stack direction="row" align="center" justify="space-between" gap="10px" wrap="wrap">
+                      <Stack direction="row" align="center" gap="8px" wrap="wrap">
+                        <Button
+                          variant="primary"
+                          icon="bolt"
+                          loading={csLoading}
+                          onClick={() => void runChecksum()}
+                          data-testid="tools-checksum-run"
+                          style={{ height: '36px' }}
+                        >
+                          {locale === 'en' ? 'Compute Hash' : 'Hitung Checksum'}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          icon="extract"
+                          onClick={() => void handleSaveSha256()}
+                          data-testid="tools-save-sha256"
+                          style={{ height: '36px' }}
+                        >
+                          {locale === 'en' ? 'Save Results (.sha256)' : t.tools.saveSha256Btn}
+                        </Button>
+                        {csResult ? (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            icon="copy"
+                            onClick={() => {
+                              const allText = [
+                                `BLAKE3  ${csResult.blake3}`,
+                                `SHA-256 ${csResult.sha256}`,
+                                `SHA-512 ${csResult.sha512}`,
+                                `SHA-1   ${csResult.sha1}`,
+                                `MD5     ${csResult.md5}`,
+                                `CRC64   ${csResult.crc64.toUpperCase()}`,
+                                `CRC32   ${csResult.crc32.toUpperCase()}`,
+                              ].join('\n');
+                              void copyTextToClipboard(allText);
+                              pushToast({ tone: 'success', title: locale === 'en' ? 'All hashes copied' : 'Semua hash disalin' });
+                            }}
+                            data-testid="tools-copy-all-hashes"
+                            style={{ height: '36px' }}
+                          >
+                            {locale === 'en' ? 'Copy All Hashes' : 'Salin Semua'}
+                          </Button>
+                        ) : null}
+                      </Stack>
+
+                      <Stack direction="row" align="center" gap="10px" wrap="wrap">
+                        <Text variant="caption" tone="muted" style={{ fontSize: '12px' }}>
+                          {locale === 'en' ? 'Select hashes:' : 'Pilih:'}
+                        </Text>
+                        {(
+                          [
+                            ['blake3', 'BLAKE3'],
+                            ['sha256', 'SHA-256'],
+                            ['sha512', 'SHA-512'],
+                            ['md5', 'MD5'],
+                            ['crc32', 'CRC32'],
+                          ] as const
+                        ).map(([key, label]) => (
+                          <Checkbox
+                            key={key}
+                            checked={Boolean(selectedAlgos[key])}
+                            onChange={(v) => setSelectedAlgos((prev) => ({ ...prev, [key]: v }))}
+                            label={label}
+                          />
+                        ))}
+                      </Stack>
+                    </Stack>
+                  </Stack>
+                </Box>
+
+                {/* Results Card */}
+                {csResult ? (
+                  <Box
+                    className="ap-card"
+                    data-testid="tools-checksum-result"
+                    style={{ padding: 0, overflow: 'hidden' }}
+                  >
+                    <Stack
+                      direction="row"
+                      align="center"
+                      justify="space-between"
                       style={{
-                        marginTop: '6px',
-                        backgroundColor: 'var(--zz-search-bg)',
-                        borderRadius: 'var(--radius-md)',
-                        overflow: 'hidden',
+                        padding: '12px 18px',
+                        borderBottom: '1px solid var(--zz-hair)',
+                        backgroundColor: 'var(--zz-side)',
                       }}
                     >
-                      <Stack
-                        direction="row"
-                        align="center"
-                        justify="space-between"
-                        style={{
-                          padding: '10px 14px',
-                          backgroundColor: 'var(--bg-elevated)',
-                        }}
-                      >
-                        <Text variant="mono" weight="semibold">
-                          {locale === 'en' ? 'Result' : 'Hasil'} ({formatBytes(csResult.sizeBytes, locale)} · {csResult.itemCount} file)
+                      <Stack direction="row" align="center" gap="10px">
+                        <Icon name="file-text" size={16} style={{ color: 'var(--zz-t2)' }} />
+                        <Text weight="semibold" style={{ color: 'var(--zz-t1)' }}>
+                          {locale === 'en' ? 'Checksum Results' : 'Hasil Checksum'}
                         </Text>
+                        <Box
+                          as="span"
+                          style={{
+                            padding: '2px 8px',
+                            borderRadius: '6px',
+                            backgroundColor: 'var(--zz-raised)',
+                            color: 'var(--zz-t2)',
+                            fontFamily: 'var(--font-mono)',
+                            fontSize: '11px',
+                          }}
+                        >
+                          {`${splitPathDirAndName(csResult.filePath).name} · ${formatBytes(csResult.sizeBytes, locale)} · ${csResult.itemCount} file`}
+                        </Box>
+                      </Stack>
+                      <Stack direction="row" align="center" gap="8px">
                         {csResult.matchesExpected === true ? (
                           <Badge tone="success">{locale === 'en' ? 'Hash Matched' : 'Hash Cocok'}</Badge>
                         ) : csResult.matchesExpected === false ? (
                           <Badge tone="danger">{locale === 'en' ? 'Hash Mismatch' : 'Hash Tidak Cocok'}</Badge>
                         ) : null}
-                      </Stack>
-                      {(
-                        [
-                          ['BLAKE3', csResult.blake3],
-                          ['SHA-256', csResult.sha256],
-                          ['SHA-512', csResult.sha512],
-                          ['SHA-1', csResult.sha1],
-                          ['MD5', csResult.md5],
-                          ['CRC64', csResult.crc64.toUpperCase()],
-                          ['CRC32', csResult.crc32.toUpperCase()],
-                        ] as const
-                      ).map(([alg, hex], idx) => (
-                        <Stack
-                          key={alg}
-                          direction="row"
-                          align="center"
-                          justify="space-between"
-                          gap="10px"
-                          style={{
-                            padding: '8px 14px',
-                            borderTop: idx > 0 ? '1px solid var(--border-subtle)' : undefined,
-                          }}
-                        >
-                          <Text variant="mono" tone="muted" style={{ minWidth: '72px' }}>
-                            {alg}
-                          </Text>
-                          <Text variant="mono" truncate style={{ flex: 1 }}>
-                            {hex}
-                          </Text>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            icon="copy"
-                            onClick={() => {
-                              void copyTextToClipboard(hex);
-                              pushToast({ tone: 'info', title: `${alg} disalin` });
-                            }}
-                          >
-                            {locale === 'en' ? 'Copy' : 'Salin'}
-                          </Button>
-                        </Stack>
-                      ))}
-                    </Box>
-                  ) : null}
-
-                  <Box
-                    className="ap-advanced-panel"
-                    style={{ marginTop: '6px' }}
-                  >
-                    <Stack gap="10px">
-                      <Stack direction="row" align="center" gap="8px">
-                        <Icon name="checklist" size={16} style={{ color: 'var(--accent)' }} />
-                        <Text weight="semibold">
-                          {locale === 'en'
-                            ? 'Batch Manifest Verifier (.sha256 / .sfv)'
-                            : 'Verifikasi Batch Manifest (.sha256 / .sfv)'}
+                        <Text variant="caption" tone="muted" style={{ fontSize: '12px' }}>
+                          {locale === 'en' ? 'Computed just now' : 'Baru saja dihitung'}
                         </Text>
                       </Stack>
-                      <PathField
-                        label={locale === 'en' ? 'Manifest file path' : 'File manifest checksum'}
-                        value={batchManifestPath}
-                        onChange={setBatchManifestPath}
-                        data-testid="tools-batch-manifest-input"
-                        onBrowse={() =>
-                          void pickFilesDialog({
-                            multiple: false,
-                            filters: [{ name: 'Checksums', extensions: ['sha256', 'sha512', 'blake3', 'md5', 'sfv', 'txt'] }],
-                          }).then((p) => p[0] && setBatchManifestPath(p[0]))
-                        }
-                      />
-                      <Stack direction="row" gap="10px">
-                        <Button
-                          variant="secondary"
-                          icon="checklist"
-                          loading={batchLoading}
-                          onClick={() => void runBatchManifestVerify()}
-                          data-testid="tools-batch-verify-btn"
+                    </Stack>
+                    {(
+                      [
+                        ['BLAKE3', csResult.blake3],
+                        ['SHA-256', csResult.sha256],
+                        ['SHA-512', csResult.sha512],
+                        ['SHA-1', csResult.sha1],
+                        ['MD5', csResult.md5],
+                        ['CRC64', csResult.crc64.toUpperCase()],
+                        ['CRC32', csResult.crc32.toUpperCase()],
+                      ] as const
+                    ).map(([alg, hex], idx) => (
+                      <Stack
+                        key={alg}
+                        direction="row"
+                        align="center"
+                        justify="space-between"
+                        gap="12px"
+                        style={{
+                          padding: '7px 18px',
+                          borderTop: idx > 0 ? '1px solid var(--zz-row-divider)' : undefined,
+                        }}
+                      >
+                        <Box
+                          as="span"
+                          style={{
+                            minWidth: '72px',
+                            padding: '2px 8px',
+                            borderRadius: '6px',
+                            backgroundColor: 'var(--zz-side)',
+                            border: '1px solid var(--zz-card-border)',
+                            color: 'var(--zz-t2)',
+                            fontFamily: 'var(--font-mono)',
+                            fontSize: '11px',
+                            fontWeight: 500,
+                            textAlign: 'center',
+                            flex: 'none',
+                          }}
                         >
-                          {locale === 'en' ? 'Verify Manifest Batch' : 'Verifikasi Batch'}
+                          {alg}
+                        </Box>
+                        <Text variant="mono" truncate style={{ flex: 1, fontSize: '13px', color: 'var(--zz-t1)' }}>
+                          {hex}
+                        </Text>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          icon="copy"
+                          onClick={() => {
+                            void copyTextToClipboard(hex);
+                            pushToast({ tone: 'info', title: `${alg} disalin` });
+                          }}
+                          style={{ height: '28px', padding: '0 8px' }}
+                        >
+                          {locale === 'en' ? 'Copy' : 'Salin'}
                         </Button>
                       </Stack>
-                      {batchResults.length > 0 ? (
-                        <Stack gap="6px" data-testid="tools-batch-result">
-                          {batchResults.map((row) => (
-                            <Stack key={`${row.path}-${row.algorithm}`} direction="row" align="center" justify="space-between" gap="8px">
-                              <Text truncate style={{ flex: 1 }}>
-                                {row.path}
-                              </Text>
-                              <Text variant="caption" tone="muted">
-                                {row.algorithm}
-                              </Text>
-                              <Badge
-                                tone={
-                                  row.status === 'ok'
-                                    ? 'success'
-                                    : row.status === 'mismatch'
-                                      ? 'danger'
-                                      : 'waiting'
-                                }
-                              >
-                                {row.status === 'ok'
-                                  ? 'OK'
-                                  : row.status === 'mismatch'
-                                    ? 'Mismatch'
-                                    : 'Missing'}
-                              </Badge>
-                            </Stack>
-                          ))}
-                        </Stack>
-                      ) : null}
-                    </Stack>
+                    ))}
                   </Box>
-                </Stack>
-              </Box>
+                ) : null}
+
+                {/* Batch Manifest Verifier Card */}
+                <Box className="ap-card" style={{ padding: '16px 18px' }}>
+                  <Stack gap="12px">
+                    <Stack direction="row" align="center" justify="space-between">
+                      <Stack direction="row" align="center" gap="10px">
+                        <Icon name="checklist" size={16} style={{ color: 'var(--zz-t2)' }} />
+                        <Stack gap="1px">
+                          <Text weight="semibold" style={{ fontSize: '13px', color: 'var(--zz-t1)' }}>
+                            {locale === 'en'
+                              ? 'Batch Manifest Verifier (.sha256 / .sfv)'
+                              : 'Verifikasi Batch Manifest (.sha256 / .sfv)'}
+                          </Text>
+                          <Text variant="caption" tone="muted" style={{ fontSize: '12px' }}>
+                            {locale === 'en'
+                              ? 'Select a manifest file to verify multiple files at once'
+                              : 'Pilih file manifest untuk memverifikasi banyak file sekaligus'}
+                          </Text>
+                        </Stack>
+                      </Stack>
+                    </Stack>
+                    <PathField
+                      value={batchManifestPath}
+                      placeholder={
+                        locale === 'en'
+                          ? 'Select manifest file (.sha256, .sfv, .md5)...'
+                          : 'Pilih file manifest (.sha256, .sfv, .md5)...'
+                      }
+                      onChange={setBatchManifestPath}
+                      separateBrowseButton
+                      browseLabel={locale === 'en' ? 'Browse Manifest' : 'Pilih Manifest'}
+                      data-testid="tools-batch-manifest-input"
+                      onBrowse={() =>
+                        void pickFilesDialog({
+                          multiple: false,
+                          filters: [{ name: 'Checksums', extensions: ['sha256', 'sha512', 'blake3', 'md5', 'sfv', 'txt'] }],
+                        }).then((p) => p[0] && setBatchManifestPath(p[0]))
+                      }
+                    />
+                    <Stack direction="row" gap="10px">
+                      <Button
+                        variant="secondary"
+                        icon="checklist"
+                        loading={batchLoading}
+                        onClick={() => void runBatchManifestVerify()}
+                        data-testid="tools-batch-verify-btn"
+                      >
+                        {locale === 'en' ? 'Verify Manifest Batch' : 'Verifikasi Batch'}
+                      </Button>
+                    </Stack>
+                    {batchResults.length > 0 ? (
+                      <Stack gap="6px" data-testid="tools-batch-result">
+                        {batchResults.map((row) => (
+                          <Stack key={`${row.path}-${row.algorithm}`} direction="row" align="center" justify="space-between" gap="8px">
+                            <Text truncate style={{ flex: 1 }}>
+                              {row.path}
+                            </Text>
+                            <Text variant="caption" tone="muted">
+                              {row.algorithm}
+                            </Text>
+                            <Badge
+                              tone={
+                                row.status === 'ok'
+                                  ? 'success'
+                                  : row.status === 'mismatch'
+                                    ? 'danger'
+                                    : 'waiting'
+                              }
+                            >
+                              {row.status === 'ok'
+                                ? 'OK'
+                                : row.status === 'mismatch'
+                                  ? 'Mismatch'
+                                  : 'Missing'}
+                            </Badge>
+                          </Stack>
+                        ))}
+                      </Stack>
+                    ) : null}
+                  </Stack>
+                </Box>
+              </Stack>
             ),
           },
           {
             value: 'test',
-            label: 'Uji Integritas',
+            label: locale === 'en' ? 'Integrity Verification' : t.tools.testTab,
             icon: 'shield',
             content: (
               <Box className="ap-card" style={{ padding: '18px' }}>
@@ -656,7 +787,7 @@ export function ToolsView({
           },
           {
             value: 'convert',
-            label: 'Konversi',
+            label: locale === 'en' ? 'Archive Converter' : t.tools.convertTab,
             icon: 'swap',
             content: (
               <Box className="ap-card" style={{ padding: '18px' }}>
@@ -713,7 +844,7 @@ export function ToolsView({
           },
           {
             value: 'merge',
-            label: 'Gabung Arsip',
+            label: locale === 'en' ? 'Merge Archives' : t.tools.mergeTab,
             icon: 'merge',
             content: (
               <Box className="ap-card" style={{ padding: '18px' }}>
@@ -788,7 +919,7 @@ export function ToolsView({
           },
           {
             value: 'security',
-            label: locale === 'en' ? 'Vault & Ed25519' : 'Brankas & Ed25519',
+            label: locale === 'en' ? 'Secure Vault & Sign' : 'Brankas & Ed25519',
             icon: 'lock',
             content: (
               <Stack gap="14px">
@@ -902,6 +1033,7 @@ export function ToolsView({
         ]}
       />
       </Box>
+      </ScrollArea>
     </Stack>
   );
 }

@@ -67,11 +67,16 @@ export function TitleBar({
           data-tauri-drag-region=""
         >
           <img
-            src="/zetazip-logo.svg"
+            src={compactMode ? '/zetazip-icon.svg' : '/zetazip-logo.svg'}
             alt=""
-            height={24}
+            height={compactMode ? 22 : 22}
             data-tauri-drag-region=""
-            style={{ display: 'block', width: 'auto', flex: 'none' }}
+            style={{
+              display: 'block',
+              width: compactMode ? '22px' : 'auto',
+              borderRadius: compactMode ? '6px' : undefined,
+              flex: 'none',
+            }}
           />
           <Text
             weight="medium"

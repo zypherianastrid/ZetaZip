@@ -3,7 +3,7 @@ use tauri::State;
 use crate::error::ArchiveError;
 use crate::system::{
     self, LocalDirListing, OsIntegrationStatus, PathMetaInfo, QuickAccessDirs, StartupAction,
-    StartupActionState,
+    StartupActionState, SystemDiskInfo, UpdateCheckResult,
 };
 
 /// Returns and clears any pending startup CLI action queued at app launch or from a second instance.
@@ -66,6 +66,38 @@ pub async fn get_quick_access_dirs() -> Result<QuickAccessDirs, ArchiveError> {
     tokio::task::spawn_blocking(system::get_quick_access_dirs)
         .await
         .map_err(|e| ArchiveError::Internal(e.to_string()))
+}
+
+/// Lists all mounted OS drives (C:\, D:\, etc.) with label and capacity.
+#[tauri::command]
+pub async fn list_system_disks() -> Result<Vec<SystemDiskInfo>, ArchiveError> {
+    tokio::task::spawn_blocking(system::list_system_disks)
+        .await
+        .map_err(|e| ArchiveError::Internal(e.to_string()))
+}
+
+/// Checks GitHub Releases API for a newer ZetaZip installer version.
+#[tauri::command]
+pub async fn check_app_update(
+    current_version: String,
+    repo_override: Option<String>,
+) -> Result<UpdateCheckResult, ArchiveError> {
+    tokio::task::spawn_blocking(move || {
+        system::check_github_update(&current_version, repo_override.as_deref())
+    })
+    .await
+    .map_err(|e| ArchiveError::Internal(e.to_string()))?
+}
+
+/// Downloads a verified GitHub Releases NSIS installer and launches it.
+#[tauri::command]
+pub async fn download_and_launch_update(
+    download_url: String,
+    file_name: String,
+) -> Result<String, ArchiveError> {
+    tokio::task::spawn_blocking(move || system::download_and_launch_update(&download_url, &file_name))
+        .await
+        .map_err(|e| ArchiveError::Internal(e.to_string()))?
 }
 
 /// Reads Windows DWM accent color as a `#RRGGBB` string for automatic theming.

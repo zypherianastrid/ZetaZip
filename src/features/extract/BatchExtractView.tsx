@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Badge,
+  BatchDoneBadge,
   Box,
   Button,
   Icon,
+  IconButton,
   ProgressBar,
   ScrollArea,
   Stack,
@@ -261,15 +263,17 @@ export function BatchExtractView({
     ) / Math.max(1, rows.length)
   );
 
+  const allDone = doneCount === paths.length && paths.length > 0;
+  const firstParent = firstDone ? splitPathDirAndName(firstDone).dir || firstDone : '';
+
   return (
-    <Stack gap="14px" flex={1} style={{ minHeight: 0 }} data-testid="batch-extract-window">
-      <Stack direction="row" align="center" justify="space-between" gap="10px">
-        <Stack direction="row" align="center" gap="10px" style={{ minWidth: 0, flex: 1 }}>
-          <Box className="ap-file-icon" aria-hidden="true">
-            <Icon name="extract" size={18} />
-          </Box>
+    <Stack gap="14px" flex={1} style={{ minHeight: 0, padding: '18px 22px 16px' }} data-testid="batch-extract-window">
+      {/* Header matching Design-Baru Batch Extract */}
+      <Stack direction="row" align="center" justify="space-between" gap="12px">
+        <Stack direction="row" align="center" gap="12px" style={{ minWidth: 0, flex: 1 }}>
+          <BatchDoneBadge size={44} done={allDone} />
           <Stack gap="2px" style={{ minWidth: 0, flex: 1 }}>
-            <Text as="h1" variant="title" truncate>
+            <Text as="h1" truncate style={{ fontSize: '19px', fontWeight: 600, color: 'var(--zz-t1)', lineHeight: '24px' }}>
               {paths.length === 1
                 ? mode === 'smart'
                   ? locale === 'en'
@@ -282,97 +286,197 @@ export function BatchExtractView({
                   ? `Batch Extract (${paths.length} archives)`
                   : `Batch Ekstrak (${paths.length} arsip)`}
             </Text>
-            <Text variant="caption" tone="muted" truncate>
-              {locale === 'en'
-                ? `${doneCount}/${paths.length} extracted`
-                : `${doneCount}/${paths.length} arsip diekstrak`}
+            <Text variant="caption" tone="muted" truncate style={{ fontSize: '13px' }}>
+              {allDone
+                ? locale === 'en'
+                  ? `All archives extracted successfully · ${doneCount}/${paths.length} completed`
+                  : `Semua arsip berhasil diekstrak · ${doneCount}/${paths.length} selesai`
+                : locale === 'en'
+                  ? `${doneCount}/${paths.length} extracted`
+                  : `${doneCount}/${paths.length} arsip diekstrak`}
             </Text>
           </Stack>
         </Stack>
-        <Button size="sm" variant="ghost" icon="expand" onClick={onExpandToFull}>
+        <Button size="md" variant="secondary" icon="expand" onClick={onExpandToFull}>
           {locale === 'en' ? 'Full Window' : 'Tampilan Penuh'}
         </Button>
       </Stack>
 
       {paths.length > 1 ? (
-        <Box className="ap-card" style={{ padding: '12px 14px' }}>
-          <Stack gap="6px">
+        <Box className="ap-card" style={{ padding: '14px 16px' }}>
+          <Stack gap="10px">
             <Stack direction="row" justify="space-between" align="center">
-              <Text variant="caption" tone="muted">
-                {locale === 'en' ? 'Overall batch progress' : 'Total progres batch'}
-              </Text>
-              <Text variant="mono" tone={doneCount === paths.length ? 'success' : 'accent'} weight="semibold">
+              <Stack direction="row" align="center" gap="8px">
+                <Text weight="semibold" style={{ fontSize: '13px', color: 'var(--zz-t1)' }}>
+                  {locale === 'en' ? 'Overall batch progress' : 'Total progres batch'}
+                </Text>
+                {allDone ? (
+                  <Badge tone="success">
+                    <Icon name="check" size={12} />
+                    {locale === 'en' ? 'Completed' : 'Selesai'}
+                  </Badge>
+                ) : null}
+              </Stack>
+              <Text variant="mono" tone={allDone ? 'success' : 'accent'} weight="semibold" style={{ fontSize: '14px' }}>
                 {overallPercent}%
               </Text>
             </Stack>
             <ProgressBar
               value={overallPercent}
-              tone={doneCount === paths.length ? 'success' : 'accent'}
+              tone={allDone ? 'success' : 'accent'}
             />
+            <Text variant="caption" tone="muted" style={{ fontSize: '12px' }}>
+              {locale === 'en'
+                ? `${doneCount} archives extracted · Destination: ${firstParent || '—'}`
+                : `${doneCount} arsip diekstrak · Tujuan: ${firstParent || '—'}`}
+            </Text>
           </Stack>
         </Box>
       ) : null}
 
-      <ScrollArea style={{ flex: 1 }}>
-        <Stack gap="8px" style={{ paddingRight: '6px' }}>
-          {rows.map((row, idx) => {
-            const job = row.jobId ? jobsMap[row.jobId] : undefined;
-            const running =
-              job?.status === 'running' || job?.status === 'queued' || job?.status === 'paused';
-            return (
-              <Box
-                key={row.archivePath}
-                className="ap-file-row"
-                data-testid={`batch-extract-row-${idx}`}
-                style={{ height: 'auto', flexDirection: 'column', alignItems: 'stretch', gap: '8px' }}
-              >
-                <Stack direction="row" align="center" gap="10px">
-                  <Box className="ap-file-icon" aria-hidden="true">
-                    <Icon name="extract" size={16} />
-                  </Box>
-                  <Stack flex={1} gap="2px" style={{ minWidth: 0 }}>
-                    <Text weight="semibold" truncate>
-                      {splitPathDirAndName(row.archivePath).name}
-                    </Text>
-                    <Text variant="mono" tone="muted" truncate>
-                      → {row.doneDir ?? row.outputDir}
-                    </Text>
-                  </Stack>
-                  <Badge tone={row.doneDir ? 'success' : row.error ? 'danger' : 'running'}>
-                    {row.doneDir
-                      ? locale === 'en'
-                        ? 'Done'
-                        : 'Selesai'
-                      : row.error
-                        ? locale === 'en'
-                          ? 'Failed'
-                          : 'Gagal'
-                        : `${Math.round(job?.percent ?? 0)}%`}
-                  </Badge>
-                </Stack>
-                {running && job ? <ProgressBar value={job.percent} /> : null}
-                {row.error ? (
-                  <Text variant="caption" tone="danger">
-                    {row.error.title}: {row.error.description}
-                  </Text>
-                ) : null}
-              </Box>
-            );
-          })}
+      {/* Grouped Extracted Items Card */}
+      <Box className="ap-card" style={{ padding: 0, overflow: 'hidden', flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+        <Stack
+          direction="row"
+          align="center"
+          gap="8px"
+          style={{
+            padding: '10px 16px',
+            borderBottom: '1px solid var(--zz-hair)',
+            backgroundColor: 'var(--zz-side)',
+            flex: 'none',
+          }}
+        >
+          <Text weight="semibold" style={{ fontSize: '13px', color: 'var(--zz-t1)' }}>
+            {locale === 'en' ? 'Extracted Items' : 'Item Diekstrak'}
+          </Text>
+          <Text variant="caption" tone="muted" style={{ fontSize: '12px' }}>
+            {`${paths.length} ${locale === 'en' ? 'items' : 'item'}`}
+          </Text>
         </Stack>
-      </ScrollArea>
 
+        <ScrollArea style={{ flex: 1 }}>
+          <Stack gap="0">
+            {rows.map((row, idx) => {
+              const job = row.jobId ? jobsMap[row.jobId] : undefined;
+              const running =
+                job?.status === 'running' || job?.status === 'queued' || job?.status === 'paused';
+              const targetFolder = row.doneDir ?? row.outputDir;
+              const archName = splitPathDirAndName(row.archivePath).name;
+              const fmtLabel = archName.toLowerCase().endsWith('.7z') ? '7z format' : 'ZIP format';
+              return (
+                <Box
+                  key={row.archivePath}
+                  data-testid={`batch-extract-row-${idx}`}
+                  style={{
+                    padding: '14px 16px',
+                    borderTop: idx > 0 ? '1px solid var(--zz-row-divider)' : undefined,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '8px',
+                  }}
+                >
+                  <Stack direction="row" align="center" gap="12px">
+                    <Box
+                      aria-hidden="true"
+                      style={{
+                        width: '36px',
+                        height: '36px',
+                        borderRadius: '8px',
+                        backgroundColor: 'var(--zz-side)',
+                        border: '1px solid var(--zz-card-border)',
+                        color: 'var(--zz-t2)',
+                        display: 'grid',
+                        placeItems: 'center',
+                        flex: 'none',
+                      }}
+                    >
+                      <Icon name="archive" size={18} />
+                    </Box>
+                    <Stack flex={1} gap="2px" style={{ minWidth: 0 }}>
+                      <Text weight="semibold" truncate style={{ fontSize: '14px', color: 'var(--zz-t1)' }}>
+                        {archName}
+                      </Text>
+                      <Stack direction="row" align="center" gap="6px">
+                        <Text variant="mono" tone="muted" truncate style={{ fontSize: '12px' }}>
+                          → {targetFolder}
+                        </Text>
+                        <Icon name="folder" size={13} style={{ color: 'var(--zz-t3)' }} />
+                      </Stack>
+                      <Text variant="caption" tone="muted" style={{ fontSize: '12px' }}>
+                        {fmtLabel}
+                      </Text>
+                    </Stack>
+                    <Badge tone={row.doneDir ? 'success' : row.error ? 'danger' : 'running'}>
+                      {row.doneDir ? <Icon name="check" size={12} /> : null}
+                      {row.doneDir
+                        ? locale === 'en'
+                          ? 'Done'
+                          : 'Selesai'
+                        : row.error
+                          ? locale === 'en'
+                            ? 'Failed'
+                            : 'Gagal'
+                          : `${Math.round(job?.percent ?? 0)}%`}
+                    </Badge>
+                    {row.doneDir ? (
+                      <IconButton
+                        icon="folder"
+                        label="Open folder"
+                        size="sm"
+                        onClick={() => void revealInExplorer(row.doneDir!)}
+                        style={{
+                          width: '32px',
+                          height: '32px',
+                          border: '1px solid var(--zz-btn-sec-border)',
+                          backgroundColor: 'var(--zz-btn-sec-bg)',
+                        }}
+                      />
+                    ) : null}
+                  </Stack>
+                  {running && job ? <ProgressBar value={job.percent} /> : null}
+                  {row.error ? (
+                    <Text variant="caption" tone="danger">
+                      {row.error.title}: {row.error.description}
+                    </Text>
+                  ) : null}
+                </Box>
+              );
+            })}
+          </Stack>
+        </ScrollArea>
+      </Box>
+
+      {/* Footer matching Design-Baru Batch Extract */}
       {firstDone ? (
-        <Stack direction="row" justify="end" gap="8px">
-          <Button
-            size="sm"
-            variant="primary"
-            icon="folder"
-            onClick={() => void revealInExplorer(firstDone)}
-            data-testid="batch-extract-open-btn"
-          >
-            {t.extract.openFolder}
-          </Button>
+        <Stack direction="row" align="center" justify="space-between" gap="12px" style={{ paddingTop: '4px' }}>
+          <Stack gap="2px">
+            <Text variant="caption" style={{ color: 'var(--zz-t1)', fontWeight: 500 }}>
+              {locale === 'en'
+                ? `${doneCount}/${paths.length} archives extracted`
+                : `${doneCount}/${paths.length} arsip diekstrak`}
+            </Text>
+            <Stack direction="row" align="center" gap="6px" style={{ color: 'var(--status-success-fg)' }}>
+              <Icon name="check" size={14} />
+              <Text variant="caption" style={{ color: 'inherit', fontWeight: 500 }}>
+                {locale === 'en' ? 'Extraction complete' : 'Ekstraksi selesai'}
+              </Text>
+            </Stack>
+          </Stack>
+          <Stack direction="row" gap="8px">
+            <Button size="lg" variant="secondary" onClick={onExpandToFull}>
+              {locale === 'en' ? 'Close' : 'Tutup'}
+            </Button>
+            <Button
+              size="lg"
+              variant="primary"
+              icon="folder"
+              onClick={() => void revealInExplorer(firstDone)}
+              data-testid="batch-extract-open-btn"
+            >
+              {t.extract.openFolder}
+            </Button>
+          </Stack>
         </Stack>
       ) : null}
     </Stack>

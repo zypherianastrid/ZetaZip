@@ -388,3 +388,27 @@ pub async fn encrypt_archive_with_password(
     .await
     .map_err(|e| ArchiveError::Internal(e.to_string()))?
 }
+
+/// Attempts non-destructive repair of a damaged archive, writing recovered entries to `<stem>.repaired.<ext>`.
+#[tauri::command]
+pub async fn repair_archive(
+    archive_path: String,
+    output_path: Option<String>,
+    limits: Option<SecurityLimits>,
+    password: Option<String>,
+) -> Result<crate::engine::repair::RepairArchiveResult, ArchiveError> {
+    if archive_path.trim().is_empty() {
+        return Err(ArchiveError::InvalidPath("Archive path is required".into()));
+    }
+    let pw = to_secret(password);
+    tokio::task::spawn_blocking(move || {
+        crate::engine::repair::repair_archive(
+            Path::new(&archive_path),
+            output_path.as_deref().map(Path::new),
+            &limits.unwrap_or_default(),
+            pw.as_ref(),
+        )
+    })
+    .await
+    .map_err(|e| ArchiveError::Internal(e.to_string()))?
+}

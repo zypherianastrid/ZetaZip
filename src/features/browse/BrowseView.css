@@ -10,7 +10,7 @@
     flex: 1;
     min-width: 0;
     min-height: 0;
-    padding: 8px 16px 0;
+    padding: 8px 16px 12px;
     background-color: var(--zz-content-bg);
     display: flex;
     flex-direction: column;
@@ -21,8 +21,11 @@
     flex: 1;
     min-height: 0;
     overflow: auto;
-    padding: 4px 14px 12px 0;
-    scrollbar-gutter: stable;
+    padding: 0;
+    border: 1px solid var(--zz-card-border);
+    border-radius: 10px;
+    background-color: var(--zz-card-bg);
+    scrollbar-gutter: auto;
   }
 
   .zz-browse-scroll::-webkit-scrollbar,
@@ -63,14 +66,15 @@
   }
 
   .zz-table th {
-    height: 36px;
-    padding: 0 12px;
+    height: 38px;
+    padding: 0 14px;
     text-align: left;
-    font-weight: 400;
-    font-size: 13px;
+    font-weight: 500;
+    font-size: 12px;
     line-height: 20px;
     color: var(--zz-t3);
-    border-bottom: 0.5px solid var(--zz-hair);
+    background-color: var(--zz-side);
+    border-bottom: 1px solid var(--zz-hair);
     white-space: nowrap;
     cursor: pointer;
     user-select: none;
@@ -86,16 +90,21 @@
   }
 
   .zz-table td {
-    height: 40px;
-    padding: 0 12px;
+    height: 38px;
+    padding: 0 14px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    font-size: 14px;
+    font-size: 13px;
     line-height: 20px;
     color: var(--zz-t2);
+    border-bottom: 1px solid var(--zz-row-divider);
     cursor: pointer;
     transition: background-color 120ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .zz-table tbody tr:last-child td {
+    border-bottom: 0;
   }
 
   .zz-table td.nm {
@@ -127,11 +136,11 @@
   }
 
   .zz-table tbody tr:hover td:first-child {
-    border-radius: 8px 0 0 8px;
+    border-radius: 0;
   }
 
   .zz-table tbody tr:hover td:last-child {
-    border-radius: 0 8px 8px 0;
+    border-radius: 0;
   }
 
   .zz-nmw {
@@ -156,11 +165,11 @@
   }
 
   .zz-table td.s.f {
-    border-radius: 8px 0 0 8px;
+    border-radius: 0;
   }
 
   .zz-table td.s.l {
-    border-radius: 0 8px 8px 0;
+    border-radius: 0;
   }
 
   .zz-table td.k {
@@ -168,11 +177,11 @@
   }
 
   .zz-table td.k.f {
-    border-radius: 8px 0 0 8px;
+    border-radius: 0;
   }
 
   .zz-table td.k.l {
-    border-radius: 0 8px 8px 0;
+    border-radius: 0;
   }
 
   /* Tiles Grid View */
@@ -223,18 +232,18 @@
     flex: none;
     display: flex;
     flex-direction: column;
-    padding: 20px;
+    padding: 18px 20px;
     background-color: var(--zz-pane);
-    border-left: 0.5px solid var(--zz-hair);
+    border-left: 1px solid var(--zz-hair);
     overflow-y: auto;
   }
 
   .zz-preview-card {
-    height: 152px;
+    height: 156px;
     flex: none;
     border-radius: 12px;
     background-color: var(--zz-preview-bg);
-    border: 0;
+    border: 1px solid var(--zz-preview-border);
     display: grid;
     place-items: center;
     overflow: hidden;

@@ -6,6 +6,7 @@
     align-items: flex-end;
     padding-left: 12px;
     background-color: var(--zz-side);
+    border-bottom: 1px solid var(--zz-hair);
     user-select: none;
     transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
       height 150ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -48,8 +49,11 @@
     height: 32px;
     min-width: 176px;
     max-width: 240px;
-    padding: 0 6px 0 12px;
+    padding: 0 8px 0 12px;
     border-radius: 8px 8px 0 0;
+    border: 1px solid transparent;
+    border-bottom: 0;
+    margin-bottom: -1px;
     color: var(--zz-t2);
     font-size: 13px;
     line-height: 20px;
@@ -83,6 +87,7 @@
 
   .zz-tab[data-active='true'] {
     background-color: var(--zz-tab-on-bg);
+    border-color: var(--zz-hair);
     color: var(--zz-tab-on-fg);
     font-weight: 500;
   }

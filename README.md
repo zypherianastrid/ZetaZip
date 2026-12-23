@@ -15,7 +15,7 @@
 
 <p align="center">
   <a href="https://github.com/zypherianastrid/ZetaZip/releases/latest">
-    <img src="docs/badges/release-v1.7.0-en.svg" alt="Download Windows x64 Setup v1.7.0" />
+    <img src="docs/badges/release-v1.8.0-en.svg" alt="Download Windows x64 Setup v1.8.0" />
   </a>
   <img src="docs/badges/tauri-v2.svg" alt="Tauri v2" />
   <img src="docs/badges/rust-core.svg" alt="Rust Core" />
@@ -27,6 +27,22 @@
 ## Overview
 
 **ZetaZip** is a fast, native desktop archive manager designed for Windows x64. All archive I/O, compression, decompression, cryptography, checksums, and GPU acceleration run in a native Rust core while keeping the React UI responsive and decoupled via Tauri IPC.
+
+### What's New in v1.8.0
+
+- **Built-in File Explorer (`This PC`) & Mounted Disk List**:
+  - Top bar **`+`** button now opens the in-app **This PC** explorer showing Quick Access folders and all mounted Windows drives with live capacity bars, plus full disk enumeration in the left sidebar.
+  - **Double-click** any supported archive to open it directly inside ZetaZip with zero extra clicks.
+- **Custom Right-Click Context Menu (14 Writable Formats)**:
+  - Full in-app right-click context menu with distinct per-format icons inside the **Compress to** submenu supporting **`ZIP`**, **`7z`**, **`RAR5`**, **`ISO`**, **`TAR`**, **`TAR.GZ`**, **`TAR.BZ2`**, **`TAR.XZ`**, **`TAR.ZST`**, **`GZ`**, **`BZ2`**, **`XZ`**, **`ZST`**, and **`LZ4`**, plus **Extract here**, **Extract to…**, **Test**, **Repair**, **Compute Checksum (SHA-256)**, **Reveal in Explorer**, and **Copy path**.
+- **Archive Repair Engine (`repair_archive`)**:
+  - Non-destructive repair (`<name>.repaired.<ext>`) accessible directly from the **Mini Window** (`Repair` button) and context menu.
+  - Supports standard ZIP rebuilds, **deep `PK\x03\x04` local-header scanning** (recovers truncated ZIPs, missing EOCD/Central Directory, and prepended/trailing garbage bytes while blocking Zip Slip), TAR stream salvage, and extract-and-repack recovery for other formats.
+- **Auto Update via GitHub Releases**:
+  - Check for updates directly in **Settings → Auto Update & Release Verification** (with optional silent startup check) and launch signed Windows `.exe` installers from GitHub Releases.
+- **UI Redesign Polish & Accessibility**:
+  - Full **WCAG AA+/AAA** active-state contrast across Light, Dark, and **System-Light** modes (`6.9:1`–`8.9:1`) for all accent presets (`Violet`, `Auto`, `Blue`, `Mint`, `Amber`, `Rose`) and crisp `Ctrl ,` keycaps.
+  - Full-height file tables with exact `0px` header/cell alignment, click-empty-space selection clearing, clean bottom-bar-free layout, unclipped compression slider thumb (`z-index: 3`), vector empty illustrations for Queue & History, and streamlined Mini Window (removed `Ctrl+Enter` badge, `Full Window` button, and initial purple selection; renamed `Test archive` → `Test`).
 
 ### Key Highlights (v1.7.0)
 
@@ -50,50 +66,50 @@
 
 <table>
   <tr>
-    <td align="center"><strong>Create Archive (Soft Neutral UI &amp; Native RAR5)</strong></td>
+    <td align="center"><strong>Archive Browser &amp; Inspector (v1.8.0)</strong></td>
+    <td align="center"><strong>Built-in This PC Explorer &amp; Disks (v1.8.0)</strong></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/v1.8.0/03-browse-archive.png" alt="Browse Archive" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.8.0/04-this-pc-explorer.png" alt="This PC Explorer" width="100%"/></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Context Menu &amp; 14 Format Icons (v1.8.0)</strong></td>
+    <td align="center"><strong>Mini Window with Test &amp; Repair (v1.8.0)</strong></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/v1.8.0/05-context-menu-compress.png" alt="Context Menu Compress Submenu" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.8.0/09-mini-window-repair.png" alt="Mini Window Repair" width="100%"/></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Create Archive (Unclipped Slider &amp; Clean Shell)</strong></td>
     <td align="center"><strong>Extract Archive &amp; Smart Extract</strong></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/v1.7.0/01-create-archive.png" alt="Create Archive" width="100%"/></td>
-    <td><img src="docs/screenshots/v1.7.0/02-extract-archive.png" alt="Extract Archive" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.8.0/01-create-archive.png" alt="Create Archive" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.8.0/02-extract-archive.png" alt="Extract Archive" width="100%"/></td>
   </tr>
   <tr>
-    <td align="center"><strong>WinRAR-Style Quick Mini-Window</strong></td>
-    <td align="center"><strong>Folder Context Menu Quick Compress</strong></td>
+    <td align="center"><strong>Settings, Accent &amp; High Contrast (v1.8.0)</strong></td>
+    <td align="center"><strong>Auto Update &amp; Release Verification (v1.8.0)</strong></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/v1.7.0/08-mini-window.png" alt="Mini Window" width="100%"/></td>
-    <td><img src="docs/screenshots/v1.7.0/09-quick-compress.png" alt="Quick Compress Window" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.8.0/06-settings-v180.png" alt="Settings v1.8.0" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.8.0/06b-settings-autoupdate.png" alt="Settings Auto Update" width="100%"/></td>
   </tr>
   <tr>
-    <td align="center"><strong>Batch Quick Compress (Separate Archives)</strong></td>
-    <td align="center"><strong>Batch Extract (Multi-Select Archives)</strong></td>
+    <td align="center"><strong>Queue Empty Illustration</strong></td>
+    <td align="center"><strong>History Floating Card &amp; Illustration</strong></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/v1.7.0/10-batch-compress.png" alt="Batch Quick Compress" width="100%"/></td>
-    <td><img src="docs/screenshots/v1.7.0/11-batch-extract.png" alt="Batch Extract" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.8.0/07-queue-empty.png" alt="Queue Empty" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.8.0/08-history-empty.png" alt="History Empty" width="100%"/></td>
   </tr>
   <tr>
-    <td align="center"><strong>Dual-Pane Archive Browser &amp; Inspector</strong></td>
-    <td align="center"><strong>Settings, Accent &amp; Hybrid GPU Acceleration (v1.7.0)</strong></td>
+    <td align="center" colspan="2"><strong>Checksums &amp; Multi-Algorithm Hasher</strong></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/v1.7.0/03-browse-dual-pane.png" alt="Dual Pane Browse" width="100%"/></td>
-    <td><img src="docs/screenshots/v1.7.0/06-settings-gpu-accel.png" alt="Settings GPU Acceleration" width="100%"/></td>
-  </tr>
-  <tr>
-    <td align="center"><strong>Checksums &amp; Multi-Algorithm Hasher</strong></td>
-    <td align="center"><strong>Ed25519 Signing &amp; Cascade Vault</strong></td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/v1.7.0/04-tools-checksum.png" alt="Checksums and Multi-Algorithm Hasher" width="100%"/></td>
-    <td><img src="docs/screenshots/v1.7.0/05-tools-security.png" alt="Security Tools" width="100%"/></td>
-  </tr>
-  <tr>
-    <td align="center" colspan="2"><strong>Real-Time Queue &amp; Transfers</strong></td>
-  </tr>
-  <tr>
-    <td align="center" colspan="2"><img src="docs/screenshots/v1.7.0/07-queue-transfers.png" alt="Transfer Queue" width="82%"/></td>
+    <td align="center" colspan="2"><img src="docs/screenshots/v1.8.0/10-tools-checksum.png" alt="Checksums and Tools" width="82%"/></td>
   </tr>
 </table>
 
@@ -133,9 +149,9 @@ Measured in Release mode (`opt-level = 3`, `lto = "fat"`, `codegen-units = 1`) v
 
 ## Installation (Windows 64-bit)
 
-Download the latest packaged 64-bit NSIS installer (with custom **ZetaZip** branding & automatic Windows 11 Explorer context menu registration) from [**GitHub Releases (`v1.7.0`)**](https://github.com/zypherianastrid/ZetaZip/releases/tag/v1.7.0):
+Download the latest packaged 64-bit NSIS installer (with custom **ZetaZip** branding & automatic Windows 11 Explorer context menu registration) from [**GitHub Releases (`v1.8.0`)**](https://github.com/zypherianastrid/ZetaZip/releases/tag/v1.8.0):
 
-- **`ZetaZip_1.7.0_x64-setup.exe`** (`Windows 10 / 11 x86_64`)
+- **`ZetaZip_1.8.0_x64-setup.exe`** (`Windows 10 / 11 x86_64`)
 
 > Optional GPU Codec Note: CUDA Driver &amp; OpenCL hardware detection, GPU entropy pre-screening/benchmarking, and VRAM budgeting work out of the box when compatible GPU drivers are installed. Full GPU lossless LZ4/Zstd/Deflate stream compression activates automatically if NVIDIA's redistributable `nvcomp64*.dll` is placed beside `zetazip.exe` or in `%CUDA_PATH%\bin`; otherwise ZetaZip seamlessly runs its `zlib-rs` AVX2 SIMD + `zstdmt` CPU fallback.
 

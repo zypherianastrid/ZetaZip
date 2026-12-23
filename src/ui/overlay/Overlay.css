@@ -142,17 +142,17 @@
     animation: ap-drawer-out-left var(--duration-fast) var(--ease-in) forwards;
   }
 
-  /* ContextMenu - matches Browse.dc.html .menu */
+  /* ContextMenu - crisp floating panel with icon & submenu support */
   .ap-context-menu {
     position: fixed;
     z-index: var(--z-popover);
-    width: 220px;
-    padding: 6px;
-    background-color: var(--bg-elevated);
-    backdrop-filter: blur(12px);
-    border: 0;
-    border-radius: var(--radius-lg);
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
+    min-width: 224px;
+    max-width: 280px;
+    padding: 5px;
+    background-color: var(--zz-card-bg);
+    border: 1px solid var(--zz-card-border);
+    border-radius: 10px;
+    box-shadow: var(--shadow-overlay);
     transform-origin: top left;
     outline: none;
   }
@@ -167,36 +167,66 @@
   }
 
   .ap-context-item {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    padding: 8px 10px;
-    border-radius: var(--radius-sm);
-    color: var(--text-primary);
+    min-height: 32px;
+    padding: 6px 10px;
+    border-radius: 7px;
+    color: var(--zz-t1);
+    font-size: 13px;
     cursor: pointer;
+    user-select: none;
     transition: background-color var(--duration-fast) var(--ease-standard),
-      color var(--duration-fast) var(--ease-standard),
-      transform var(--duration-fast) var(--ease-out);
+      color var(--duration-fast) var(--ease-standard);
+  }
+
+  .ap-context-item-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 1;
   }
 
   .ap-context-item:hover:not([aria-disabled='true']),
   .ap-context-item[data-focused='true']:not([aria-disabled='true']) {
     background-color: var(--zz-state-hover);
+    color: var(--zz-t1);
   }
 
   .ap-context-item:active:not([aria-disabled='true']) {
     background-color: var(--zz-state-active);
-    transform: scale(0.985);
   }
 
   .ap-context-item[data-danger='true'] {
     color: var(--status-danger-fg);
   }
 
+  .ap-context-item[data-danger='true']:hover:not([aria-disabled='true']),
+  .ap-context-item[data-danger='true'][data-focused='true']:not([aria-disabled='true']) {
+    background-color: var(--status-danger-bg);
+  }
+
   .ap-context-item[aria-disabled='true'] {
     opacity: 0.45;
     cursor: not-allowed;
+  }
+
+  .ap-context-submenu {
+    position: fixed;
+    z-index: calc(var(--z-popover) + 1);
+    min-width: 196px;
+    max-height: min(82vh, 520px);
+    overflow-y: auto;
+    padding: 5px;
+    background-color: var(--zz-card-bg);
+    border: 1px solid var(--zz-card-border);
+    border-radius: 10px;
+    box-shadow: var(--shadow-overlay);
+    outline: none;
   }
 
   /* Popover */
