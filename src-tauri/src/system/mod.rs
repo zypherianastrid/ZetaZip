@@ -312,11 +312,11 @@ fn apply_window_mode_for_action(app: &AppHandle, action: &StartupAction) {
         | StartupMode::QuickCompressRar
         | StartupMode::QuickCompressTarZst => {
             if action.paths.len() > 1 {
-                let _ = window.set_min_size(Some(tauri::LogicalSize::new(540.0, 340.0)));
-                let _ = window.set_size(tauri::LogicalSize::new(660.0, 460.0));
+                let _ = window.set_min_size(Some(tauri::LogicalSize::new(540.0, 380.0)));
+                let _ = window.set_size(tauri::LogicalSize::new(660.0, 520.0));
             } else {
-                let _ = window.set_min_size(Some(tauri::LogicalSize::new(500.0, 290.0)));
-                let _ = window.set_size(tauri::LogicalSize::new(620.0, 340.0));
+                let _ = window.set_min_size(Some(tauri::LogicalSize::new(520.0, 320.0)));
+                let _ = window.set_size(tauri::LogicalSize::new(640.0, 380.0));
             }
             let _ = window.center();
         }

@@ -138,7 +138,8 @@ export function proposeOutputArchivePath(
 ): string {
   const { dir, name } = splitPathDirAndName(firstSourcePath);
   const dot = name.lastIndexOf('.');
-  const base = dot > 0 ? name.slice(0, dot) : name || 'arsip-baru';
+  const rawBase = dot > 0 ? name.slice(0, dot) : name || 'arsip-baru';
+  const base = rawBase.trim() || 'arsip-baru';
   const ext = formatExtension(format);
   const folder = customDir || dir || 'D:\\Arsip';
   const sep = folder.includes('/') && !folder.includes('\\') ? '/' : '\\';

@@ -129,6 +129,7 @@ export {
   HistoryEmptyArtwork,
   MiniZipBadge,
   BatchDoneBadge,
+  CompressDoneBadge,
   ZetaAppIconTile,
   ArchiveFormatIcon,
   FileTypeIcon,

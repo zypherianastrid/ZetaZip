@@ -176,7 +176,7 @@ export function BatchDoneBadge({ size = 44, done = true }: { size?: number; done
         cx="31"
         cy="31"
         r="9"
-        fill={done ? '#14B8A6' : '#6355E8'}
+        fill={done ? '#14B8A6' : 'var(--accent)'}
         stroke="#FFFFFF"
         strokeWidth="2.5"
       />
@@ -191,6 +191,72 @@ export function BatchDoneBadge({ size = 44, done = true }: { size?: number; done
       ) : (
         <path
           d="M31 27.5v7m0 0-2.6-2.6M31 34.5l2.6-2.6"
+          stroke="#FFFFFF"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      )}
+    </svg>
+  );
+}
+
+/** Compact archive + status badge matching Design-Baru Quick/Batch Compress header */
+export function CompressDoneBadge({
+  size = 44,
+  state = 'running',
+}: {
+  size?: number;
+  state?: 'running' | 'done' | 'error';
+}) {
+  const badgeColor =
+    state === 'done'
+      ? '#14B8A6'
+      : state === 'error'
+        ? '#DC2626'
+        : 'var(--accent)';
+  return (
+    <svg width={size} height={size} viewBox="0 0 44 44" fill="none" aria-hidden="true" style={{ flex: 'none' }}>
+      <rect
+        x="6"
+        y="5"
+        width="26"
+        height="32"
+        rx="5"
+        fill="var(--zz-acc-bg)"
+        stroke="var(--accent)"
+        strokeWidth="1.8"
+      />
+      <path d="M19 5v14" stroke="var(--accent)" strokeWidth="1.8" strokeDasharray="2.5 2" />
+      <rect
+        x="16"
+        y="19"
+        width="6"
+        height="7"
+        rx="1.5"
+        fill="var(--zz-card-bg)"
+        stroke="var(--accent)"
+        strokeWidth="1.6"
+      />
+      <circle cx="31" cy="31" r="9" fill={badgeColor} stroke="var(--zz-card-bg)" strokeWidth="2.5" />
+      {state === 'done' ? (
+        <path
+          d="m27.2 31.1 2.4 2.4 5-5"
+          stroke="#FFFFFF"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      ) : state === 'error' ? (
+        <path
+          d="m28.2 28.2 5.6 5.6m0-5.6-5.6 5.6"
+          stroke="#FFFFFF"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+        />
+      ) : (
+        <path
+          d="M31 34.5v-7m0 0-2.6 2.6M31 27.5l2.6 2.6"
           stroke="#FFFFFF"
           strokeWidth="2"
           strokeLinecap="round"

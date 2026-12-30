@@ -56,11 +56,11 @@ export async function enterMiniWindowMode(
   try {
     const win = getCurrentWindow();
     if (variant === 'task') {
-      await win.setMinSize(new LogicalSize(500, 290));
-      await win.setSize(new LogicalSize(620, 340));
+      await win.setMinSize(new LogicalSize(520, 320));
+      await win.setSize(new LogicalSize(640, 380));
     } else if (variant === 'batch') {
-      await win.setMinSize(new LogicalSize(540, 340));
-      await win.setSize(new LogicalSize(660, 460));
+      await win.setMinSize(new LogicalSize(540, 380));
+      await win.setSize(new LogicalSize(660, 520));
     } else {
       await win.setMinSize(new LogicalSize(620, 440));
       await win.setSize(new LogicalSize(780, 560));
