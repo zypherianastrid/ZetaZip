@@ -13,6 +13,10 @@ use sevenz_rust2::{
     SourceReader,
 };
 
+use crate::engine::hatch_reclaim::{
+    collect_archive_delete_targets, is_single_regular_file, try_delete_files_after_extract,
+    ArchiveSpaceReclaimer, TailWatermarkTracker,
+};
 use crate::engine::io_helpers::{
     collect_source_files_with_progress, resolve_conflict_path, stream_copy_guarded_with_buf,
     stream_copy_no_crc_atomic, AtomicOutputFile, CopyProgress, FastExtractFile,
@@ -687,6 +691,12 @@ impl ArchiveFormat for SevenzEngine {
         } else {
             None
         };
+        let delete_targets = if opts.progressive_delete_archive && opts.selected_entries.is_none() {
+            Some(collect_archive_delete_targets(archive_path))
+        } else {
+            None
+        };
+        let is_single_7z = is_single_regular_file(archive_path);
         let reader_stream = MultiVolumeReader::open(archive_path)?;
         let total_len = reader_stream.total_len();
         let pw_secret = opts
@@ -908,6 +918,72 @@ impl ArchiveFormat for SevenzEngine {
             }
 
             let num_blocks = archive_ref.blocks.len();
+            // [HATCHZIP] Plan reverse tail block truncation for non-split multi-block 7z archives.
+            const SEVENZ_SIG_HEADER_SIZE: u64 = 32;
+            let mut block_order: Vec<usize> = (0..num_blocks).collect();
+            let block_reclaim: Option<parking_lot::Mutex<(TailWatermarkTracker, ArchiveSpaceReclaimer)>> =
+                if delete_targets.is_some() && is_single_7z {
+                    let start_pos = SEVENZ_SIG_HEADER_SIZE.saturating_add(archive_ref.pack_pos());
+                    let pack_sizes = archive_ref.pack_sizes();
+                    let mut spans = Vec::with_capacity(num_blocks);
+                    let mut valid = true;
+                    let first_indices = archive_ref.stream_map.block_first_pack_stream_index();
+                    let pack_offsets = archive_ref.stream_map.pack_stream_offsets();
+                    for b_idx in 0..num_blocks {
+                        let first = first_indices[b_idx];
+                        let end_idx = first_indices
+                            .get(b_idx + 1)
+                            .copied()
+                            .unwrap_or(pack_sizes.len());
+                        if end_idx <= first
+                            || end_idx > pack_sizes.len()
+                            || end_idx > pack_offsets.len()
+                        {
+                            valid = false;
+                            break;
+                        }
+                        let mut min_start = u64::MAX;
+                        let mut max_end = 0u64;
+                        for i in first..end_idx {
+                            let off = pack_offsets[i];
+                            let p_start = start_pos.saturating_add(off);
+                            let p_end = p_start.saturating_add(pack_sizes[i]);
+                            min_start = min_start.min(p_start);
+                            max_end = max_end.max(p_end);
+                        }
+                        spans.push((b_idx, min_start, max_end));
+                    }
+                    if valid && !spans.is_empty() {
+                        spans.sort_by_key(|&(_, s, _)| s);
+                        let non_overlapping = spans.windows(2).all(|w| w[0].2 <= w[1].1);
+                        if non_overlapping {
+                            if let Some(reclaimer) = ArchiveSpaceReclaimer::try_open(archive_path) {
+                                block_order = spans.iter().rev().map(|&(b, _, _)| b).collect();
+                                let offsets: Vec<u64> = spans.iter().map(|&(_, s, _)| s).collect();
+                                Some(parking_lot::Mutex::new((
+                                    TailWatermarkTracker::new(offsets),
+                                    reclaimer,
+                                )))
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                };
+            let mut slot_by_block = vec![0usize; num_blocks];
+            for (pos, &b_idx) in block_order.iter().rev().enumerate() {
+                slot_by_block[b_idx] = pos;
+            }
+            let block_order_ref = &block_order;
+            let slot_by_block_ref = &slot_by_block;
+            let block_reclaim_ref = &block_reclaim;
+
             let workers = worker_budget.min(num_blocks).max(1);
             let next_block = AtomicUsize::new(0);
             let abort_flag = AtomicBool::new(false);
@@ -944,10 +1020,10 @@ impl ArchiveFormat for SevenzEngine {
                             if abort_ref.load(Ordering::Acquire) || ctx.is_cancelled() {
                                 break;
                             }
-                            let b_idx = next_ref.fetch_add(1, Ordering::AcqRel);
-                            if b_idx >= num_blocks {
+                            let order_idx = next_ref.fetch_add(1, Ordering::AcqRel);
+                            let Some(&b_idx) = block_order_ref.get(order_idx) else {
                                 break;
-                            }
+                            };
 
                             let mut inner_err: Option<ArchiveError> = None;
                             let decoder =
@@ -1051,6 +1127,14 @@ impl ArchiveFormat for SevenzEngine {
                                 }
                                 break;
                             }
+                            if let Some(ref state_mtx) = block_reclaim_ref {
+                                let mut guard_state = state_mtx.lock();
+                                if let Some(new_len) =
+                                    guard_state.0.mark_done(slot_by_block_ref[b_idx])
+                                {
+                                    guard_state.1.truncate_to(new_len);
+                                }
+                            }
                         }
                     });
                 }
@@ -1058,6 +1142,13 @@ impl ArchiveFormat for SevenzEngine {
 
             if let Some(err) = first_err.into_inner() {
                 return Err(err);
+            }
+            drop(reader);
+            if let Some(state_mtx) = block_reclaim {
+                let (_, reclaimer) = state_mtx.into_inner();
+                reclaimer.finish_delete();
+            } else if let Some(targets) = delete_targets {
+                try_delete_files_after_extract(&targets);
             }
             return Ok(ExtractResult {
                 output_dir: dest_root_owned.to_string_lossy().into_owned(),
@@ -1171,6 +1262,10 @@ impl ArchiveFormat for SevenzEngine {
             return Err(err);
         }
         res.map_err(map_sevenz_err)?;
+        drop(reader);
+        if let Some(targets) = delete_targets {
+            try_delete_files_after_extract(&targets);
+        }
 
         Ok(ExtractResult {
             output_dir: dest_root_owned.to_string_lossy().into_owned(),
@@ -1704,11 +1799,65 @@ mod tests {
                     smart_extract: false,
                     eliminate_dup_root: true,
                     preserve_zone_id: false,
+                    progressive_delete_archive: false,
                 },
                 &noop_ctx(JobKind::Extract),
             )
             .expect("extract WSA 7z");
         assert!(res.entries_extracted >= 300);
         assert!(tmp.path().join("WSA_2407.40000.4.0_x64/AppxManifest.xml").exists());
+    }
+
+    #[test]
+    fn sevenz_progressive_delete_extracts_and_removes_archive() {
+        let tmp = TempDir::new().unwrap();
+        let src_dir = tmp.path().join("pack");
+        fs::create_dir_all(&src_dir).unwrap();
+        let payload = vec![0x42u8; 256 * 1024];
+        fs::write(src_dir.join("a.bin"), &payload).unwrap();
+        fs::write(src_dir.join("b.bin"), b"second file").unwrap();
+
+        let archive = tmp.path().join("test_hatch.7z");
+        SevenzEngine
+            .create(
+                &CreateArchiveOptions {
+                    sources: vec![src_dir.to_string_lossy().into_owned()],
+                    output_path: archive.to_string_lossy().into_owned(),
+                    format: ArchiveFormatKind::SevenZ,
+                    level: 1,
+                    method: CompressionMethod::Lzma,
+                    threads: 0,
+                    include_patterns: vec![],
+                    exclude_patterns: vec![],
+                    ignore_hidden: false,
+                    delete_source_after: false,
+                    password: None,
+                    encrypt_filenames: false,
+                    solid_archive: false,
+                    dictionary_size_mb: 0,
+                    split_volume_bytes: 0,
+                },
+                &noop_ctx(JobKind::Create),
+            )
+            .expect("create 7z");
+        assert!(archive.exists());
+
+        let out = tmp.path().join("out");
+        SevenzEngine
+            .extract(
+                &ExtractArchiveOptions {
+                    archive_path: archive.to_string_lossy().into_owned(),
+                    output_dir: out.to_string_lossy().into_owned(),
+                    conflict_policy: ConflictPolicy::Overwrite,
+                    progressive_delete_archive: true,
+                    ..ExtractArchiveOptions::default()
+                },
+                &noop_ctx(JobKind::Extract),
+            )
+            .expect("extract 7z with progressive delete");
+
+        assert!(!archive.exists(), "7z must be removed after full extract");
+        assert_eq!(fs::read(out.join("pack/a.bin")).unwrap(), payload);
+        assert_eq!(fs::read(out.join("pack/b.bin")).unwrap(), b"second file");
     }
 }

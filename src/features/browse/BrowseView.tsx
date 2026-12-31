@@ -463,6 +463,7 @@ export function BrowseView({
 }: BrowseViewProps) {
   const locale = useAppStore((s) => s.locale);
   const preserveZoneId = useAppStore((s) => s.preserveZoneId);
+  const progressiveDeleteArchive = useAppStore((s) => s.progressiveDeleteArchive);
   const activeQuickAccess = useAppStore((s) => s.activeQuickAccess);
   const activeDiskPath = useAppStore((s) => s.activeDiskPath);
   const archiveTabs = useAppStore((s) => s.archiveTabs);
@@ -975,6 +976,7 @@ export function BrowseView({
           smartExtract: false,
           eliminateDupRoot: false,
           preserveZoneId,
+          progressiveDeleteArchive: false,
         },
         (ev) => {
           upsertEvent(ev);
@@ -1475,6 +1477,7 @@ export function BrowseView({
             smartExtract: false,
             eliminateDupRoot: true,
             preserveZoneId,
+            progressiveDeleteArchive,
           },
           (ev) => {
             upsertEvent(ev);

@@ -345,6 +345,7 @@ pub async fn encrypt_archive_with_password(
                         smart_extract: false,
                         eliminate_dup_root: false,
                         preserve_zone_id: false,
+                        progressive_delete_archive: false,
                     },
                     &noop,
                 )?;

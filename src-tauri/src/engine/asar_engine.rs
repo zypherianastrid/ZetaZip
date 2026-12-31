@@ -4,6 +4,9 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use crate::engine::hatch_reclaim::{
+    collect_archive_delete_targets, try_delete_files_after_extract,
+};
 use crate::engine::io_helpers::{resolve_conflict_path, stream_copy_guarded, FastExtractFile};
 use crate::engine::perf::{self, DirCache};
 use crate::engine::{
@@ -246,6 +249,11 @@ impl ArchiveFormat for AsarEngine {
         let base_dest = Path::new(&opts.output_dir);
         fs::create_dir_all(base_dest)?;
 
+        let delete_targets = if opts.progressive_delete_archive && opts.selected_entries.is_none() {
+            Some(collect_archive_delete_targets(archive_path))
+        } else {
+            None
+        };
         let (file_len, items) = parse_asar_index(archive_path, &opts.limits)?;
         let zone_id = if opts.preserve_zone_id {
             read_archive_zone_id(archive_path)
@@ -321,6 +329,11 @@ impl ArchiveFormat for AsarEngine {
             let committed = fast_out.commit()?;
             apply_zone_identifier(&committed, zone_id.as_deref());
             extracted += 1;
+        }
+
+        drop(reader_file);
+        if let Some(targets) = delete_targets {
+            try_delete_files_after_extract(&targets);
         }
 
         Ok(ExtractResult {

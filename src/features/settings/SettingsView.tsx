@@ -93,6 +93,7 @@ export function SettingsView() {
   const smartExtract = useAppStore((s) => s.smartExtract);
   const eliminateDupRoot = useAppStore((s) => s.eliminateDupRoot);
   const preserveZoneId = useAppStore((s) => s.preserveZoneId);
+  const progressiveDeleteArchive = useAppStore((s) => s.progressiveDeleteArchive);
   const openFolderAfterExtract = useAppStore((s) => s.openFolderAfterExtract);
   const explorerContextMenu = useAppStore((s) => s.explorerContextMenu);
   const fileAssociations = useAppStore((s) => s.fileAssociations);
@@ -123,6 +124,7 @@ export function SettingsView() {
   const setSmartExtract = useAppStore((s) => s.setSmartExtract);
   const setEliminateDupRoot = useAppStore((s) => s.setEliminateDupRoot);
   const setPreserveZoneId = useAppStore((s) => s.setPreserveZoneId);
+  const setProgressiveDeleteArchive = useAppStore((s) => s.setProgressiveDeleteArchive);
   const setOpenFolderAfterExtract = useAppStore((s) => s.setOpenFolderAfterExtract);
   const setExplorerContextMenu = useAppStore((s) => s.setExplorerContextMenu);
   const setFileAssociations = useAppStore((s) => s.setFileAssociations);
@@ -735,6 +737,13 @@ export function SettingsView() {
                 data-testid="settings-zone-id"
               />
               <Switch
+                checked={progressiveDeleteArchive}
+                onChange={setProgressiveDeleteArchive}
+                icon="compress"
+                label={t.settings.progressiveDeleteArchiveLabel}
+                data-testid="settings-progressive-delete"
+              />
+              <Switch
                 checked={openFolderAfterExtract}
                 onChange={setOpenFolderAfterExtract}
                 icon="folder-open"
@@ -1125,7 +1134,7 @@ export function SettingsView() {
                 label={locale === 'en' ? 'Offline Ed25519 release manifest JSON (optional)' : 'JSON manifest rilis Ed25519 offline (opsional)'}
                 value={updateManifestInput}
                 onChange={setUpdateManifestInput}
-                placeholder='{"version":"1.8.0","downloadUrl":"...","publicKeyHex":"...","signatureHex":"..."}'
+                placeholder='{"version":"1.9.0","downloadUrl":"...","publicKeyHex":"...","signatureHex":"..."}'
               />
               <Stack direction="row" gap="8px">
                 <Button

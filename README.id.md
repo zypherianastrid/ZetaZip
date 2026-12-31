@@ -15,7 +15,7 @@
 
 <p align="center">
   <a href="https://github.com/zypherianastrid/ZetaZip/releases/latest">
-    <img src="docs/badges/release-v1.8.0-id.svg" alt="Unduh Installer Windows x64 v1.8.0" />
+    <img src="docs/badges/release-v1.9.0-id.svg" alt="Unduh Installer Windows x64 v1.9.0" />
   </a>
   <img src="docs/badges/tauri-v2.svg" alt="Tauri v2" />
   <img src="docs/badges/rust-engine-id.svg" alt="Rust Core" />
@@ -28,7 +28,17 @@
 
 **ZetaZip** adalah software pengelola arsip desktop untuk Windows x64 yang dirancang untuk kecepatan tinggi dan UI tetap responsif saat menangani arsip berukuran besar maupun folder dengan puluhan ribu file kecil. Seluruh proses I/O file, kompresi, ekstraksi, kriptografi, checksum, serta komputasi GPU berjalan di backend native Rust, sedangkan antarmuka React + TypeScript berkomunikasi secara asinkron melalui Tauri IPC.
 
-### Yang Baru di v1.8.0
+### Yang Baru di v1.9.0
+
+- **Penghapusan Arsip Bertahap Saat Ekstraksi (Ala HatchZip)**:
+  - Aktif secara default untuk ekstraksi penuh dan bisa dimatikan kapan saja di **Pengaturan → Perilaku Konfirmasi** (`Hapus arsip bertahap saat ekstraksi (hemat ruang disk)`) maupun langsung di tab **Ekstrak**.
+  - **Reverse tail truncation** (`set_len` + `sync_data` per batch 16 MiB) untuk format terindeks (**`ZIP`**, **`7z`** multi-block): mengekstrak dari offset akhir ke awal lalu memotong ekor arsip secara bertahap di NTFS, FAT32, dan exFAT.
+  - **Forward NTFS sparse hole punching** (`FSCTL_SET_SPARSE` + `FSCTL_SET_ZERO_DATA`) untuk format streaming (**`TAR`**, **`TAR.GZ`**, **`TAR.BZ2`**, **`TAR.XZ`**, **`TAR.ZST`**, **`GZ`**, **`BZ2`**, **`XZ`**, **`ZST`**, **`LZ4`**), membebaskan blok 64 KiB di belakang kursor baca dengan bantalan aman 512 KiB.
+  - Seluruh handle file ditutup sebelum penghapusan akhir, sisa data yang belum terekstrak tetap aman saat gagal/dibatalkan, otomatis fallback aman untuk file read-only atau volume non-sparse, serta tetap nonaktif pada ekstraksi parsial (`selectedEntries`) dan proses internal (`repair`, `convert`, `merge`, `encrypt`).
+- **Redesign Quick Compress & Batch Compress**:
+  - Jendela kompresi ringkas tunggal & batch sekuensial dengan kartu terkelompok, strip metadata, indikator `CompressDoneBadge`, perbaikan spasi berlebih sebelum ekstensi file hasil, serta tampilan Light & Dark seimbang (`640×380` tunggal / `660×520` batch).
+
+### Sebelumnya di v1.8.0
 
 - **File Explorer Internal (`PC Ini`) & Daftar Disk Sistem**:
   - Tombol **`+`** di bilah atas kini membuka **PC Ini** langsung di dalam ZetaZip, menampilkan folder Akses Cepat dan seluruh disk terpasang lengkap dengan indikator kapasitas serta daftar disk di sidebar kiri.
@@ -66,50 +76,60 @@
 
 <table>
   <tr>
-    <td align="center"><strong>Browser Arsip &amp; Inspector (v1.8.0)</strong></td>
-    <td align="center"><strong>File Explorer PC Ini &amp; Daftar Disk (v1.8.0)</strong></td>
+    <td align="center"><strong>Browser Arsip &amp; Inspector (v1.9.0)</strong></td>
+    <td align="center"><strong>File Explorer PC Ini &amp; Daftar Disk (v1.9.0)</strong></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/v1.8.0/03-browse-archive.png" alt="Jelajah Arsip" width="100%"/></td>
-    <td><img src="docs/screenshots/v1.8.0/04-this-pc-explorer.png" alt="PC Ini Explorer" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.9.0/03-browse-archive.png" alt="Jelajah Arsip" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.9.0/04-this-pc-explorer.png" alt="PC Ini Explorer" width="100%"/></td>
   </tr>
   <tr>
-    <td align="center"><strong>Context Menu &amp; 14 Ikon Format (v1.8.0)</strong></td>
-    <td align="center"><strong>Mini Window dengan Test &amp; Repair (v1.8.0)</strong></td>
+    <td align="center"><strong>Context Menu &amp; 14 Ikon Format (v1.9.0)</strong></td>
+    <td align="center"><strong>Mini Window dengan Test &amp; Repair (v1.9.0)</strong></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/v1.8.0/05-context-menu-compress.png" alt="Context Menu Kompres" width="100%"/></td>
-    <td><img src="docs/screenshots/v1.8.0/09-mini-window-repair.png" alt="Mini Window Repair" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.9.0/05-context-menu-compress.png" alt="Context Menu Kompres" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.9.0/09-mini-window-repair.png" alt="Mini Window Repair" width="100%"/></td>
   </tr>
   <tr>
     <td align="center"><strong>Buat Arsip (Slider Utuh &amp; Shell Bersih)</strong></td>
-    <td align="center"><strong>Ekstrak Arsip &amp; Ekstrak Cerdas</strong></td>
+    <td align="center"><strong>Ekstrak Arsip &amp; Hapus Bertahap (v1.9.0)</strong></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/v1.8.0/01-create-archive.png" alt="Buat Arsip" width="100%"/></td>
-    <td><img src="docs/screenshots/v1.8.0/02-extract-archive.png" alt="Ekstrak Arsip" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.9.0/01-create-archive.png" alt="Buat Arsip" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.9.0/02-extract-archive.png" alt="Ekstrak Arsip Hapus Bertahap" width="100%"/></td>
   </tr>
   <tr>
-    <td align="center"><strong>Pengaturan, Aksen &amp; Kontras Tinggi (v1.8.0)</strong></td>
-    <td align="center"><strong>Auto Update &amp; Verifikasi Rilis (v1.8.0)</strong></td>
+    <td align="center"><strong>Pengaturan v1.9.0 &amp; Badge Versi</strong></td>
+    <td align="center"><strong>Toggle Hapus Bertahap (Default Aktif)</strong></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/v1.8.0/06-settings-v180.png" alt="Pengaturan v1.8.0" width="100%"/></td>
-    <td><img src="docs/screenshots/v1.8.0/06b-settings-autoupdate.png" alt="Pengaturan Auto Update" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.9.0/06-settings-v190.png" alt="Pengaturan v1.9.0" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.9.0/06b-settings-progressive-delete.png" alt="Pengaturan Hapus Bertahap" width="100%"/></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Redesign Quick Compress (v1.9.0)</strong></td>
+    <td align="center"><strong>Redesign Batch Compress (v1.9.0)</strong></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/v1.9.0/11-quick-compress.png" alt="Quick Compress v1.9.0" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.9.0/12-batch-compress.png" alt="Batch Compress v1.9.0" width="100%"/></td>
   </tr>
   <tr>
     <td align="center"><strong>Ilustrasi Antrian Kosong</strong></td>
     <td align="center"><strong>Riwayat Floating Card &amp; Ilustrasi</strong></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/v1.8.0/07-queue-empty.png" alt="Antrian Kosong" width="100%"/></td>
-    <td><img src="docs/screenshots/v1.8.0/08-history-empty.png" alt="Riwayat Kosong" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.9.0/07-queue-empty.png" alt="Antrian Kosong" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.9.0/08-history-empty.png" alt="Riwayat Kosong" width="100%"/></td>
   </tr>
   <tr>
-    <td align="center" colspan="2"><strong>Checksum &amp; Hasher Multi-Algoritma</strong></td>
+    <td align="center"><strong>Auto Update &amp; Verifikasi Rilis</strong></td>
+    <td align="center"><strong>Checksum &amp; Hasher Multi-Algoritma</strong></td>
   </tr>
   <tr>
-    <td align="center" colspan="2"><img src="docs/screenshots/v1.8.0/10-tools-checksum.png" alt="Checksum & Alat" width="82%"/></td>
+    <td><img src="docs/screenshots/v1.9.0/06c-settings-autoupdate.png" alt="Pengaturan Auto Update" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.9.0/10-tools-checksum.png" alt="Checksum & Alat" width="100%"/></td>
   </tr>
 </table>
 
@@ -149,9 +169,9 @@ Diukur pada build Release (`opt-level = 3`, `lto = "fat"`, `codegen-units = 1`) 
 
 ## Unduh Installer (Windows 64-bit)
 
-Unduh installer resmi 64-bit (NSIS) berikon **ZetaZip** beserta registrasi menu klik-kanan Explorer Windows 11 dari [**GitHub Releases (`v1.8.0`)**](https://github.com/zypherianastrid/ZetaZip/releases/tag/v1.8.0):
+Unduh installer resmi 64-bit (NSIS) berikon **ZetaZip** beserta registrasi menu klik-kanan Explorer Windows 11 dari [**GitHub Releases (`v1.9.0`)**](https://github.com/zypherianastrid/ZetaZip/releases/tag/v1.9.0):
 
-- **`ZetaZip_1.8.0_x64-setup.exe`** (`Windows 10 / 11 x86_64`)
+- **`ZetaZip_1.9.0_x64-setup.exe`** (`Windows 10 / 11 x86_64`)
 
 > Catatan Akselerasi GPU: Deteksi CUDA Driver &amp; OpenCL, pre-screening/benchmark entropi di GPU, dan manajemen batas VRAM berjalan otomatis pada GPU yang mendukung. Kompresi stream lossless penuh di GPU via NVIDIA nvCOMP aktif otomatis apabila `nvcomp64*.dll` diletakkan di sebelah `zetazip.exe` atau di `%CUDA_PATH%\bin`; bila belum terpasang, ZetaZip beralih mulus ke CPU SIMD (`zlib-rs` AVX2 + `zstdmt`).
 
@@ -168,7 +188,7 @@ cd src-tauri\shell-ext
 cargo build --release
 cd ..\..
 
-# 3. Jalankan seluruh uji backend Rust (109 test)
+# 3. Jalankan seluruh uji backend Rust (125 test)
 cd src-tauri
 cargo test --lib
 cd ..

@@ -15,7 +15,7 @@
 
 <p align="center">
   <a href="https://github.com/zypherianastrid/ZetaZip/releases/latest">
-    <img src="docs/badges/release-v1.8.0-en.svg" alt="Download Windows x64 Setup v1.8.0" />
+    <img src="docs/badges/release-v1.9.0-en.svg" alt="Download Windows x64 Setup v1.9.0" />
   </a>
   <img src="docs/badges/tauri-v2.svg" alt="Tauri v2" />
   <img src="docs/badges/rust-core.svg" alt="Rust Core" />
@@ -28,7 +28,17 @@
 
 **ZetaZip** is a fast, native desktop archive manager designed for Windows x64. All archive I/O, compression, decompression, cryptography, checksums, and GPU acceleration run in a native Rust core while keeping the React UI responsive and decoupled via Tauri IPC.
 
-### What's New in v1.8.0
+### What's New in v1.9.0
+
+- **Progressive In-Place Archive Deletion During Extraction (HatchZip-style)**:
+  - Enabled by default for user-initiated full extractions to minimize peak disk usage, and toggleable in **Settings → Confirmation Behavior** (`Delete archive progressively while extracting (save disk space)`) or directly inside the **Extract** view.
+  - **Reverse tail truncation** (`set_len` + batched `sync_data`) for indexed formats (**`ZIP`**, multi-block **`7z`**): extracts entries/blocks from highest byte offset downward and truncates completed suffixes on NTFS, FAT32, and exFAT.
+  - **Forward NTFS sparse hole punching** (`FSCTL_SET_SPARSE` + `FSCTL_SET_ZERO_DATA`) for streaming formats (**`TAR`**, **`TAR.GZ`**, **`TAR.BZ2`**, **`TAR.XZ`**, **`TAR.ZST`**, **`GZ`**, **`BZ2`**, **`XZ`**, **`ZST`**, **`LZ4`**), freeing 64 KiB-aligned ranges behind the live read cursor with a 512 KiB safety cushion.
+  - Drops all reader handles before final deletion, preserves unextracted bytes on failure/cancellation, degrades gracefully on read-only files or non-sparse volumes, and stays automatically disabled for partial entry extraction (`selectedEntries`) and internal operations (`repair`, `convert`, `merge`, `encrypt`).
+- **Redesigned Quick Compress & Batch Compress Windows**:
+  - Compact single & sequential batch compression views with grouped cards, metadata strip, `CompressDoneBadge` status indicator, trimmed output filenames (fixing trailing spaces before extension), and balanced Light & Dark layouts (`640×380` single / `660×520` batch).
+
+### Previously in v1.8.0
 
 - **Built-in File Explorer (`This PC`) & Mounted Disk List**:
   - Top bar **`+`** button now opens the in-app **This PC** explorer showing Quick Access folders and all mounted Windows drives with live capacity bars, plus full disk enumeration in the left sidebar.
@@ -66,50 +76,60 @@
 
 <table>
   <tr>
-    <td align="center"><strong>Archive Browser &amp; Inspector (v1.8.0)</strong></td>
-    <td align="center"><strong>Built-in This PC Explorer &amp; Disks (v1.8.0)</strong></td>
+    <td align="center"><strong>Archive Browser &amp; Inspector (v1.9.0)</strong></td>
+    <td align="center"><strong>Built-in This PC Explorer &amp; Disks (v1.9.0)</strong></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/v1.8.0/03-browse-archive.png" alt="Browse Archive" width="100%"/></td>
-    <td><img src="docs/screenshots/v1.8.0/04-this-pc-explorer.png" alt="This PC Explorer" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.9.0/03-browse-archive.png" alt="Browse Archive" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.9.0/04-this-pc-explorer.png" alt="This PC Explorer" width="100%"/></td>
   </tr>
   <tr>
-    <td align="center"><strong>Context Menu &amp; 14 Format Icons (v1.8.0)</strong></td>
-    <td align="center"><strong>Mini Window with Test &amp; Repair (v1.8.0)</strong></td>
+    <td align="center"><strong>Context Menu &amp; 14 Format Icons (v1.9.0)</strong></td>
+    <td align="center"><strong>Mini Window with Test &amp; Repair (v1.9.0)</strong></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/v1.8.0/05-context-menu-compress.png" alt="Context Menu Compress Submenu" width="100%"/></td>
-    <td><img src="docs/screenshots/v1.8.0/09-mini-window-repair.png" alt="Mini Window Repair" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.9.0/05-context-menu-compress.png" alt="Context Menu Compress Submenu" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.9.0/09-mini-window-repair.png" alt="Mini Window Repair" width="100%"/></td>
   </tr>
   <tr>
     <td align="center"><strong>Create Archive (Unclipped Slider &amp; Clean Shell)</strong></td>
-    <td align="center"><strong>Extract Archive &amp; Smart Extract</strong></td>
+    <td align="center"><strong>Extract Archive &amp; Progressive Delete (v1.9.0)</strong></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/v1.8.0/01-create-archive.png" alt="Create Archive" width="100%"/></td>
-    <td><img src="docs/screenshots/v1.8.0/02-extract-archive.png" alt="Extract Archive" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.9.0/01-create-archive.png" alt="Create Archive" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.9.0/02-extract-archive.png" alt="Extract Archive with Progressive Delete" width="100%"/></td>
   </tr>
   <tr>
-    <td align="center"><strong>Settings, Accent &amp; High Contrast (v1.8.0)</strong></td>
-    <td align="center"><strong>Auto Update &amp; Release Verification (v1.8.0)</strong></td>
+    <td align="center"><strong>Settings v1.9.0 &amp; Version Badge</strong></td>
+    <td align="center"><strong>Progressive Delete Toggle (Default ON)</strong></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/v1.8.0/06-settings-v180.png" alt="Settings v1.8.0" width="100%"/></td>
-    <td><img src="docs/screenshots/v1.8.0/06b-settings-autoupdate.png" alt="Settings Auto Update" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.9.0/06-settings-v190.png" alt="Settings v1.9.0" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.9.0/06b-settings-progressive-delete.png" alt="Settings Progressive Delete" width="100%"/></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Redesigned Quick Compress (v1.9.0)</strong></td>
+    <td align="center"><strong>Redesigned Batch Compress (v1.9.0)</strong></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/v1.9.0/11-quick-compress.png" alt="Quick Compress v1.9.0" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.9.0/12-batch-compress.png" alt="Batch Compress v1.9.0" width="100%"/></td>
   </tr>
   <tr>
     <td align="center"><strong>Queue Empty Illustration</strong></td>
     <td align="center"><strong>History Floating Card &amp; Illustration</strong></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/v1.8.0/07-queue-empty.png" alt="Queue Empty" width="100%"/></td>
-    <td><img src="docs/screenshots/v1.8.0/08-history-empty.png" alt="History Empty" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.9.0/07-queue-empty.png" alt="Queue Empty" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.9.0/08-history-empty.png" alt="History Empty" width="100%"/></td>
   </tr>
   <tr>
-    <td align="center" colspan="2"><strong>Checksums &amp; Multi-Algorithm Hasher</strong></td>
+    <td align="center"><strong>Auto Update &amp; Release Verification</strong></td>
+    <td align="center"><strong>Checksums &amp; Multi-Algorithm Hasher</strong></td>
   </tr>
   <tr>
-    <td align="center" colspan="2"><img src="docs/screenshots/v1.8.0/10-tools-checksum.png" alt="Checksums and Tools" width="82%"/></td>
+    <td><img src="docs/screenshots/v1.9.0/06c-settings-autoupdate.png" alt="Settings Auto Update" width="100%"/></td>
+    <td><img src="docs/screenshots/v1.9.0/10-tools-checksum.png" alt="Checksums and Tools" width="100%"/></td>
   </tr>
 </table>
 
@@ -149,9 +169,9 @@ Measured in Release mode (`opt-level = 3`, `lto = "fat"`, `codegen-units = 1`) v
 
 ## Installation (Windows 64-bit)
 
-Download the latest packaged 64-bit NSIS installer (with custom **ZetaZip** branding & automatic Windows 11 Explorer context menu registration) from [**GitHub Releases (`v1.8.0`)**](https://github.com/zypherianastrid/ZetaZip/releases/tag/v1.8.0):
+Download the latest packaged 64-bit NSIS installer (with custom **ZetaZip** branding & automatic Windows 11 Explorer context menu registration) from [**GitHub Releases (`v1.9.0`)**](https://github.com/zypherianastrid/ZetaZip/releases/tag/v1.9.0):
 
-- **`ZetaZip_1.8.0_x64-setup.exe`** (`Windows 10 / 11 x86_64`)
+- **`ZetaZip_1.9.0_x64-setup.exe`** (`Windows 10 / 11 x86_64`)
 
 > Optional GPU Codec Note: CUDA Driver &amp; OpenCL hardware detection, GPU entropy pre-screening/benchmarking, and VRAM budgeting work out of the box when compatible GPU drivers are installed. Full GPU lossless LZ4/Zstd/Deflate stream compression activates automatically if NVIDIA's redistributable `nvcomp64*.dll` is placed beside `zetazip.exe` or in `%CUDA_PATH%\bin`; otherwise ZetaZip seamlessly runs its `zlib-rs` AVX2 SIMD + `zstdmt` CPU fallback.
 
@@ -175,7 +195,7 @@ cd src-tauri\shell-ext
 cargo build --release
 cd ..\..
 
-# 3. Run Rust backend tests (109 tests)
+# 3. Run Rust backend tests (125 tests)
 cd src-tauri
 cargo test --lib
 cd ..

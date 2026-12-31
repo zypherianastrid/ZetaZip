@@ -669,6 +669,7 @@ fn repair_via_extract_and_repack(
         smart_extract: false,
         eliminate_dup_root: false,
         preserve_zone_id: false,
+        progressive_delete_archive: false,
     };
 
     let src_engine = engine_for_format(source_format);

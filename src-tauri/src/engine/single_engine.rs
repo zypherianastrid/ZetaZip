@@ -12,6 +12,10 @@ use lz4_flex::frame::{FrameDecoder, FrameEncoder};
 use xz2::read::XzDecoder;
 use xz2::write::XzEncoder;
 
+use crate::engine::hatch_reclaim::{
+    collect_archive_delete_targets, is_single_regular_file, try_delete_files_after_extract,
+    ProgressiveHolePunchReader,
+};
 use crate::engine::io_helpers::{
     resolve_conflict_path, stream_copy_guarded, AtomicOutputFile, FastExtractFile,
 };
@@ -48,10 +52,21 @@ impl SingleStreamEngine {
             .to_string()
     }
 
-    fn open_decoder(&self, archive_path: &Path) -> Result<(Box<dyn Read>, u64), ArchiveError> {
-        let mv = MultiVolumeReader::open(archive_path)?;
-        let len = mv.total_len();
-        let buf = BufReader::with_capacity(1024 * 1024, mv);
+    fn open_decoder_with_reclaim(
+        &self,
+        archive_path: &Path,
+        progressive_delete: bool,
+    ) -> Result<(Box<dyn Read>, u64), ArchiveError> {
+        let (buf, len): (Box<dyn Read>, u64) =
+            if progressive_delete && is_single_regular_file(archive_path) {
+                let hp = ProgressiveHolePunchReader::open(archive_path)?;
+                let len = hp.total_len();
+                (Box::new(BufReader::with_capacity(1024 * 1024, hp)), len)
+            } else {
+                let mv = MultiVolumeReader::open(archive_path)?;
+                let len = mv.total_len();
+                (Box::new(BufReader::with_capacity(1024 * 1024, mv)), len)
+            };
 
         let reader: Box<dyn Read> = match self.format {
             ArchiveFormatKind::Gz => Box::new(GzDecoder::new(buf)),
@@ -62,6 +77,10 @@ impl SingleStreamEngine {
             other => return Err(ArchiveError::UnsupportedFormat(format!("{other:?}"))),
         };
         Ok((reader, len))
+    }
+
+    fn open_decoder(&self, archive_path: &Path) -> Result<(Box<dyn Read>, u64), ArchiveError> {
+        self.open_decoder_with_reclaim(archive_path, false)
     }
 
     fn method_name(&self) -> &'static str {
@@ -218,7 +237,13 @@ impl ArchiveFormat for SingleStreamEngine {
             });
         };
 
-        let (mut reader, csize) = self.open_decoder(archive_path)?;
+        let delete_targets = if opts.progressive_delete_archive && opts.selected_entries.is_none() {
+            Some(collect_archive_delete_targets(archive_path))
+        } else {
+            None
+        };
+        let (mut reader, csize) =
+            self.open_decoder_with_reclaim(archive_path, delete_targets.is_some())?;
         let mut guard = BombGuard::new(opts.limits.clone(), csize);
         guard.record_entry()?;
 
@@ -244,6 +269,10 @@ impl ArchiveFormat for SingleStreamEngine {
         drop(out_file);
         let committed = fast_out.commit()?;
         apply_zone_identifier(&committed, zone_id.as_deref());
+        drop(reader);
+        if let Some(targets) = delete_targets {
+            try_delete_files_after_extract(&targets);
+        }
 
         Ok(ExtractResult {
             output_dir: dest_root.to_string_lossy().into_owned(),

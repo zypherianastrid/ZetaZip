@@ -3,6 +3,9 @@ use std::fs::{self, File};
 use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
+use crate::engine::hatch_reclaim::{
+    collect_archive_delete_targets, try_delete_files_after_extract,
+};
 use crate::engine::io_helpers::{
     collect_source_files, resolve_conflict_path, stream_copy_guarded, AtomicOutputFile,
     FastExtractFile,
@@ -337,6 +340,11 @@ impl ArchiveFormat for IsoEngine {
         let base_dest = Path::new(&opts.output_dir);
         fs::create_dir_all(base_dest)?;
 
+        let delete_targets = if opts.progressive_delete_archive && opts.selected_entries.is_none() {
+            Some(collect_archive_delete_targets(archive_path))
+        } else {
+            None
+        };
         let (file_len, _joliet, items) = parse_iso_entries(archive_path, &opts.limits)?;
         let zone_id = if opts.preserve_zone_id {
             read_archive_zone_id(archive_path)
@@ -409,6 +417,11 @@ impl ArchiveFormat for IsoEngine {
             let committed = fast_out.commit()?;
             apply_zone_identifier(&committed, zone_id.as_deref());
             extracted += 1;
+        }
+
+        drop(reader_file);
+        if let Some(targets) = delete_targets {
+            try_delete_files_after_extract(&targets);
         }
 
         Ok(ExtractResult {

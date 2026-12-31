@@ -1,5 +1,6 @@
 pub mod asar_engine;
 pub mod gpu;
+pub mod hatch_reclaim;
 pub mod io_helpers;
 pub mod iso_engine;
 pub mod perf;
@@ -231,6 +232,11 @@ pub struct ExtractArchiveOptions {
     pub eliminate_dup_root: bool,
     #[serde(default = "default_true")]
     pub preserve_zone_id: bool,
+    // [HATCHZIP] Progressive in-place archive shrinking/deletion during full extraction.
+    // Defaults to false in Rust so internal callers (repair/convert/merge/encrypt) stay safe;
+    // frontend settings default to true for user-initiated extractions.
+    #[serde(default)]
+    pub progressive_delete_archive: bool,
 }
 
 fn default_true() -> bool {
@@ -250,6 +256,7 @@ impl Default for ExtractArchiveOptions {
             smart_extract: false,
             eliminate_dup_root: false,
             preserve_zone_id: true,
+            progressive_delete_archive: false,
         }
     }
 }

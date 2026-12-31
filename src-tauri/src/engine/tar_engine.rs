@@ -14,6 +14,10 @@ use tar::{Archive as TarArchive, Builder as TarBuilder, EntryType, Header};
 use xz2::read::XzDecoder;
 use xz2::write::XzEncoder;
 
+use crate::engine::hatch_reclaim::{
+    collect_archive_delete_targets, is_single_regular_file, try_delete_files_after_extract,
+    ProgressiveHolePunchReader,
+};
 use crate::engine::io_helpers::{
     collect_source_files_with_progress, resolve_conflict_path, stream_copy_guarded_with_buf,
     AtomicOutputFile, CopyProgress, FastExtractFile, ProgressReader,
@@ -42,13 +46,24 @@ impl TarEngine {
         Self { format }
     }
 
-    fn open_reader(&self, archive_path: &Path) -> Result<(Box<dyn Read>, u64), ArchiveError> {
-        let mv = MultiVolumeReader::open(archive_path)?;
-        let len = mv.total_len();
-        let buf = BufReader::with_capacity(1024 * 1024, mv);
+    fn open_reader_with_reclaim(
+        &self,
+        archive_path: &Path,
+        progressive_delete: bool,
+    ) -> Result<(Box<dyn Read>, u64), ArchiveError> {
+        let (buf, len): (Box<dyn Read>, u64) =
+            if progressive_delete && is_single_regular_file(archive_path) {
+                let hp = ProgressiveHolePunchReader::open(archive_path)?;
+                let len = hp.total_len();
+                (Box::new(BufReader::with_capacity(1024 * 1024, hp)), len)
+            } else {
+                let mv = MultiVolumeReader::open(archive_path)?;
+                let len = mv.total_len();
+                (Box::new(BufReader::with_capacity(1024 * 1024, mv)), len)
+            };
 
         let reader: Box<dyn Read> = match self.format {
-            ArchiveFormatKind::Tar => Box::new(buf),
+            ArchiveFormatKind::Tar => buf,
             ArchiveFormatKind::TarGz => Box::new(GzDecoder::new(buf)),
             ArchiveFormatKind::TarBz2 => Box::new(BzDecoder::new(buf)),
             ArchiveFormatKind::TarXz => Box::new(XzDecoder::new(buf)),
@@ -62,6 +77,10 @@ impl TarEngine {
         };
 
         Ok((reader, len))
+    }
+
+    fn open_reader(&self, archive_path: &Path) -> Result<(Box<dyn Read>, u64), ArchiveError> {
+        self.open_reader_with_reclaim(archive_path, false)
     }
 
     fn open_writer(
@@ -256,7 +275,13 @@ impl ArchiveFormat for TarEngine {
         let dest_root = Path::new(&opts.output_dir);
         fs::create_dir_all(dest_root)?;
 
-        let (reader, compressed_len) = self.open_reader(archive_path)?;
+        let delete_targets = if opts.progressive_delete_archive && opts.selected_entries.is_none() {
+            Some(collect_archive_delete_targets(archive_path))
+        } else {
+            None
+        };
+        let (reader, compressed_len) =
+            self.open_reader_with_reclaim(archive_path, delete_targets.is_some())?;
         let mut tar = TarArchive::new(reader);
         let mut guard = BombGuard::new(opts.limits.clone(), compressed_len);
         let zone_id = if opts.preserve_zone_id {
@@ -342,6 +367,11 @@ impl ArchiveFormat for TarEngine {
             let committed = fast_out.commit_with_mtime(out_file, written, mtime)?;
             apply_zone_identifier(&committed, zone_id.as_deref());
             extracted += 1;
+        }
+
+        drop(tar);
+        if let Some(targets) = delete_targets {
+            try_delete_files_after_extract(&targets);
         }
 
         Ok(ExtractResult {
@@ -534,5 +564,65 @@ mod tests {
                 b"ArcPress TAR codec check"
             );
         }
+    }
+
+    #[test]
+    fn tar_zst_progressive_delete_removes_archive_after_extract() {
+        let tmp = TempDir::new().unwrap();
+        let src_dir = tmp.path().join("payload");
+        fs::create_dir_all(&src_dir).unwrap();
+        let mut state: u32 = 0xCAFE_BABEu32;
+        let data: Vec<u8> = (0..1024 * 1024)
+            .map(|_| {
+                state ^= state << 13;
+                state ^= state >> 17;
+                state ^= state << 5;
+                (state & 0xFF) as u8
+            })
+            .collect();
+        fs::write(src_dir.join("data.bin"), &data).unwrap();
+
+        let archive = tmp.path().join("stream.tar.zst");
+        let engine = TarEngine::new(ArchiveFormatKind::TarZst);
+        engine
+            .create(
+                &CreateArchiveOptions {
+                    sources: vec![src_dir.to_string_lossy().into_owned()],
+                    output_path: archive.to_string_lossy().into_owned(),
+                    format: ArchiveFormatKind::TarZst,
+                    level: 1,
+                    method: crate::engine::CompressionMethod::Auto,
+                    threads: 0,
+                    include_patterns: vec![],
+                    exclude_patterns: vec![],
+                    ignore_hidden: false,
+                    delete_source_after: false,
+                    password: None,
+                    encrypt_filenames: false,
+                    solid_archive: true,
+                    dictionary_size_mb: 0,
+                    split_volume_bytes: 0,
+                },
+                &noop_ctx(JobKind::Create),
+            )
+            .expect("create tar.zst");
+        assert!(archive.exists());
+
+        let out = tmp.path().join("ext");
+        engine
+            .extract(
+                &ExtractArchiveOptions {
+                    archive_path: archive.to_string_lossy().into_owned(),
+                    output_dir: out.to_string_lossy().into_owned(),
+                    conflict_policy: ConflictPolicy::Overwrite,
+                    progressive_delete_archive: true,
+                    ..ExtractArchiveOptions::default()
+                },
+                &noop_ctx(JobKind::Extract),
+            )
+            .expect("extract tar.zst with progressive delete");
+
+        assert!(!archive.exists(), "tar.zst must be deleted after full extract");
+        assert_eq!(fs::read(out.join("payload/data.bin")).unwrap(), data);
     }
 }

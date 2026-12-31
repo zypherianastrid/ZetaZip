@@ -185,6 +185,7 @@ export interface TranslationDict {
     smartExtractLabel: string;
     eliminateDupRootLabel: string;
     preserveZoneIdLabel: string;
+    progressiveDeleteArchiveLabel: string;
     openFolderAfterExtractLabel: string;
   };
   queue: {
@@ -405,6 +406,7 @@ const id: TranslationDict = {
     smartExtractLabel: 'Smart Extraction default (otomatis hindari folder ganda)',
     eliminateDupRootLabel: 'Eliminasi folder root ganda saat ekstrak (ElimDup)',
     preserveZoneIdLabel: 'Propagasi keamanan Zone.Identifier (Mark-of-the-Web)',
+    progressiveDeleteArchiveLabel: 'Hapus arsip bertahap saat ekstraksi (hemat ruang disk)',
     openFolderAfterExtractLabel: 'Buka folder hasil ekstrak di Explorer secara otomatis',
   },
   queue: {
@@ -625,6 +627,7 @@ const en: TranslationDict = {
     smartExtractLabel: 'Smart Extraction by default (avoid messy loose files / double folders)',
     eliminateDupRootLabel: 'Eliminate duplicate root folder on extract (ElimDup)',
     preserveZoneIdLabel: 'Propagate Zone.Identifier security stream (Mark-of-the-Web)',
+    progressiveDeleteArchiveLabel: 'Delete archive progressively while extracting (save disk space)',
     openFolderAfterExtractLabel: 'Open output folder in Explorer automatically after extract',
   },
   queue: {

@@ -67,6 +67,7 @@ export interface PersistedSettings {
   smartExtract: boolean;
   eliminateDupRoot: boolean;
   preserveZoneId: boolean;
+  progressiveDeleteArchive: boolean;
   openFolderAfterExtract: boolean;
   accelMode: ProcessingEngineMode;
   gpuBackend: GpuBackendKind;
@@ -127,6 +128,7 @@ export const DEFAULT_SETTINGS: PersistedSettings = {
   smartExtract: true,
   eliminateDupRoot: true,
   preserveZoneId: true,
+  progressiveDeleteArchive: true,
   openFolderAfterExtract: false,
   accelMode: 'auto',
   gpuBackend: 'auto',
@@ -187,6 +189,10 @@ function loadPersistedSettings(): PersistedSettings {
           : DEFAULT_SETTINGS.eliminateDupRoot,
       preserveZoneId:
         typeof p.preserveZoneId === 'boolean' ? p.preserveZoneId : DEFAULT_SETTINGS.preserveZoneId,
+      progressiveDeleteArchive:
+        typeof p.progressiveDeleteArchive === 'boolean'
+          ? p.progressiveDeleteArchive
+          : DEFAULT_SETTINGS.progressiveDeleteArchive,
       openFolderAfterExtract:
         typeof p.openFolderAfterExtract === 'boolean'
           ? p.openFolderAfterExtract
@@ -314,6 +320,7 @@ function extractPersisted(state: PersistedSettings): PersistedSettings {
     smartExtract: state.smartExtract,
     eliminateDupRoot: state.eliminateDupRoot,
     preserveZoneId: state.preserveZoneId,
+    progressiveDeleteArchive: state.progressiveDeleteArchive,
     openFolderAfterExtract: state.openFolderAfterExtract,
     accelMode: state.accelMode,
     gpuBackend: state.gpuBackend,
@@ -374,6 +381,7 @@ interface AppState extends PersistedSettings {
   setSmartExtract: (enabled: boolean) => void;
   setEliminateDupRoot: (enabled: boolean) => void;
   setPreserveZoneId: (enabled: boolean) => void;
+  setProgressiveDeleteArchive: (enabled: boolean) => void;
   setOpenFolderAfterExtract: (enabled: boolean) => void;
   setAccelMode: (mode: ProcessingEngineMode) => void;
   setGpuBackend: (backend: GpuBackendKind) => void;
@@ -427,7 +435,7 @@ export const useAppStore = create<AppState>((set) => {
     activeArchiveTabId: DEFAULT_DEMO_TABS[0]?.id ?? null,
     isMaximized: false,
     runtimeMeta: {
-      version: '1.8.0',
+      version: '1.9.0',
       platform: 'windows',
       arch: 'x86_64',
       threads: 8,
@@ -511,6 +519,8 @@ export const useAppStore = create<AppState>((set) => {
     setSmartExtract: (smartExtract) => updatePersisted({ smartExtract }),
     setEliminateDupRoot: (eliminateDupRoot) => updatePersisted({ eliminateDupRoot }),
     setPreserveZoneId: (preserveZoneId) => updatePersisted({ preserveZoneId }),
+    setProgressiveDeleteArchive: (progressiveDeleteArchive) =>
+      updatePersisted({ progressiveDeleteArchive }),
     setOpenFolderAfterExtract: (openFolderAfterExtract) => updatePersisted({ openFolderAfterExtract }),
     setAccelMode: (accelMode) => updatePersisted({ accelMode }),
     setGpuBackend: (gpuBackend) => updatePersisted({ gpuBackend }),

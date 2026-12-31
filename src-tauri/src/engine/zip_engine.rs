@@ -7,6 +7,10 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use zip::write::{FileOptions, SimpleFileOptions};
 use zip::{CompressionMethod as ZipCompression, ZipArchive, ZipWriter};
 
+use crate::engine::hatch_reclaim::{
+    collect_archive_delete_targets, try_delete_files_after_extract, ArchiveSpaceReclaimer,
+    TailWatermarkTracker,
+};
 use crate::engine::io_helpers::{
     collect_source_files_with_progress, resolve_conflict_path, stream_copy_guarded,
     stream_copy_no_crc_atomic, AtomicOutputFile, CopyProgress, FastExtractFile,
@@ -624,7 +628,13 @@ impl ArchiveFormat for ZipEngine {
 
         let primary_mv = ZipStreamReader::open(archive_path)?;
         let archive_bytes = primary_mv.total_len();
-        let base_archive = ZipArchive::new(SharedPathReader::from_open(archive_path, primary_mv))
+        let is_split_zip = is_split_or_multidisk_zip(archive_path);
+        let delete_targets = if opts.progressive_delete_archive && opts.selected_entries.is_none() {
+            Some(collect_archive_delete_targets(archive_path))
+        } else {
+            None
+        };
+        let mut base_archive = ZipArchive::new(SharedPathReader::from_open(archive_path, primary_mv))
             .map_err(map_zip_err)?;
         let zone_id = if opts.preserve_zone_id {
             read_archive_zone_id(archive_path)
@@ -703,6 +713,8 @@ impl ArchiveFormat for ZipEngine {
             index: usize,
             safe_target: PathBuf,
             rel_str: String,
+            header_start: u64,
+            tail_slot: Option<usize>,
         }
 
         let guard = AtomicBombGuard::new(opts.limits.clone(), archive_bytes);
@@ -762,8 +774,73 @@ impl ArchiveFormat for ZipEngine {
                 index,
                 safe_target,
                 rel_str,
+                header_start: 0,
+                tail_slot: None,
             });
         }
+
+        // [HATCHZIP] Plan reverse tail truncation when extracting the full single-file archive.
+        let progressive_reclaim: Option<parking_lot::Mutex<(TailWatermarkTracker, ArchiveSpaceReclaimer)>> =
+            if delete_targets.is_some() && !is_split_zip && !has_duplicate_paths && !raw_paths.is_empty()
+            {
+                let mut spans = Vec::with_capacity(base_archive.len());
+                let mut scan_ok = true;
+                for i in 0..base_archive.len() {
+                    let Ok(raw) = base_archive.by_index_raw(i) else {
+                        scan_ok = false;
+                        break;
+                    };
+                    let start = raw.header_start();
+                    let data_end = raw.data_start().saturating_add(raw.compressed_size());
+                    spans.push((i, start, data_end));
+                }
+                if scan_ok {
+                    spans.sort_by_key(|&(_, start, _)| start);
+                    let non_overlapping = spans.windows(2).all(|w| w[0].2 <= w[1].1);
+                    if non_overlapping {
+                        if let Some(reclaimer) = ArchiveSpaceReclaimer::try_open(archive_path) {
+                            let mut slot_by_index = vec![0usize; base_archive.len()];
+                            let mut start_by_index = vec![0u64; base_archive.len()];
+                            let offsets: Vec<u64> = spans.iter().map(|&(_, start, _)| start).collect();
+                            for (slot, &(entry_idx, start, _)) in spans.iter().enumerate() {
+                                slot_by_index[entry_idx] = slot;
+                                start_by_index[entry_idx] = start;
+                            }
+                            let mut active_slots = vec![false; spans.len()];
+                            for task in &mut file_tasks {
+                                let slot = slot_by_index[task.index];
+                                task.header_start = start_by_index[task.index];
+                                task.tail_slot = Some(slot);
+                                active_slots[slot] = true;
+                            }
+                            // Reverse order: extract highest byte offset (tail) down to offset 0 (head).
+                            file_tasks.sort_by(|a, b| b.header_start.cmp(&a.header_start));
+                            let mut tracker = TailWatermarkTracker::new(offsets);
+                            let mut latest_safe_len: Option<u64> = None;
+                            for (slot, &active) in active_slots.iter().enumerate() {
+                                if !active {
+                                    if let Some(new_len) = tracker.mark_done(slot) {
+                                        latest_safe_len = Some(new_len);
+                                    }
+                                }
+                            }
+                            let mut reclaimer = reclaimer;
+                            if let Some(new_len) = latest_safe_len {
+                                reclaimer.truncate_to(new_len);
+                            }
+                            Some(parking_lot::Mutex::new((tracker, reclaimer)))
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
 
         // Pre-create all required directories once on main thread so workers have zero dir contention.
         for dir in &dirs_to_create {
@@ -815,11 +892,22 @@ impl ArchiveFormat for ZipEngine {
                 return Ok(());
             }
 
+            let mark_slot_done = || {
+                if let (Some(slot), Some(ref state_mtx)) = (task.tail_slot, &progressive_reclaim) {
+                    let mut guard_state = state_mtx.lock();
+                    if let Some(new_len) = guard_state.0.mark_done(slot) {
+                        guard_state.1.truncate_to(new_len);
+                    }
+                }
+            };
+
             let final_target = if dest_is_fresh_empty && !has_duplicate_paths {
                 task.safe_target.clone()
             } else {
                 let Some(resolved) = resolve_conflict_path(&task.safe_target, opts.conflict_policy)?
                 else {
+                    drop(entry);
+                    mark_slot_done();
                     return Ok(());
                 };
                 resolved
@@ -847,6 +935,8 @@ impl ArchiveFormat for ZipEngine {
             )?;
             let committed = fast_out.commit_with_mtime(out_file, written, mtime)?;
             apply_zone_identifier(&committed, zone_id.as_deref());
+            drop(entry);
+            mark_slot_done();
             extracted_atomic.fetch_add(1, Ordering::Relaxed);
             Ok(())
         };
@@ -891,12 +981,22 @@ impl ArchiveFormat for ZipEngine {
             if let Some(err) = first_err.into_inner() {
                 return Err(err);
             }
+            drop(base_archive);
         } else {
             let mut local_archive = base_archive;
             let mut buf = vec![0u8; 256 * 1024];
             for task in &file_tasks {
                 extract_one(&mut local_archive, task, &mut buf)?;
             }
+            drop(local_archive);
+        }
+
+        // [HATCHZIP] All reader handles are now dropped; finalize deletion of the source archive.
+        if let Some(state_mtx) = progressive_reclaim {
+            let (_, reclaimer) = state_mtx.into_inner();
+            reclaimer.finish_delete();
+        } else if let Some(targets) = delete_targets {
+            try_delete_files_after_extract(&targets);
         }
 
         Ok(ExtractResult {
@@ -1754,6 +1854,7 @@ mod tests {
                     smart_extract: false,
                     eliminate_dup_root: true,
                     preserve_zone_id: false,
+                    progressive_delete_archive: false,
                 },
                 &noop_ctx(JobKind::Extract),
             )
@@ -1783,6 +1884,7 @@ mod tests {
                     smart_extract: false,
                     eliminate_dup_root: true,
                     preserve_zone_id: false,
+                    progressive_delete_archive: false,
                 },
                 &noop_ctx(JobKind::Extract),
             )
@@ -1806,6 +1908,7 @@ mod tests {
                 smart_extract: false,
                 eliminate_dup_root: false,
                 preserve_zone_id: false,
+                progressive_delete_archive: false,
             },
             &noop_ctx(JobKind::Extract),
         );
@@ -1893,5 +1996,104 @@ mod tests {
             fs::read_to_string(out_dir.join("beta.txt")).unwrap(),
             "Beta content across disk 1!"
         );
+    }
+
+    #[test]
+    fn zip_progressive_delete_extracts_and_removes_only_on_full_extract() {
+        let tmp = TempDir::new().unwrap();
+        let src_dir = tmp.path().join("src");
+        fs::create_dir_all(&src_dir).unwrap();
+        let mut blobs = Vec::new();
+        for idx in 0..20 {
+            let name = format!("chunk_{idx:02}.bin");
+            let mut state: u32 = 0x1357_9BDFu32.wrapping_add((idx as u32).wrapping_mul(0x9E37_79B9));
+            let data: Vec<u8> = (0..64 * 1024)
+                .map(|_| {
+                    state ^= state << 13;
+                    state ^= state >> 17;
+                    state ^= state << 5;
+                    (state & 0xFF) as u8
+                })
+                .collect();
+            fs::write(src_dir.join(&name), &data).unwrap();
+            blobs.push((name, data));
+        }
+
+        let archive_path = tmp.path().join("hatch_test.zip");
+        ZipEngine
+            .create(
+                &CreateArchiveOptions {
+                    sources: vec![src_dir.to_string_lossy().into_owned()],
+                    output_path: archive_path.to_string_lossy().into_owned(),
+                    format: ArchiveFormatKind::Zip,
+                    level: 1,
+                    method: CompressionMethod::Deflate,
+                    threads: 0,
+                    include_patterns: vec![],
+                    exclude_patterns: vec![],
+                    ignore_hidden: false,
+                    delete_source_after: false,
+                    password: None,
+                    encrypt_filenames: false,
+                    solid_archive: false,
+                    dictionary_size_mb: 0,
+                    split_volume_bytes: 0,
+                },
+                &noop_ctx(JobKind::Create),
+            )
+            .expect("create zip");
+        assert!(archive_path.exists());
+
+        // 1) Partial selection MUST keep archive intact even when progressive_delete_archive = true
+        let partial_out = tmp.path().join("partial");
+        ZipEngine
+            .extract(
+                &ExtractArchiveOptions {
+                    archive_path: archive_path.to_string_lossy().into_owned(),
+                    output_dir: partial_out.to_string_lossy().into_owned(),
+                    selected_entries: Some(vec!["src/chunk_00.bin".to_string()]),
+                    conflict_policy: ConflictPolicy::Overwrite,
+                    progressive_delete_archive: true,
+                    ..Default::default()
+                },
+                &noop_ctx(JobKind::Extract),
+            )
+            .expect("partial extract");
+        assert!(archive_path.exists(), "partial extract must keep archive");
+
+        // 2) Full extract with progressive_delete_archive = false MUST keep archive intact
+        let keep_out = tmp.path().join("keep");
+        ZipEngine
+            .extract(
+                &ExtractArchiveOptions {
+                    archive_path: archive_path.to_string_lossy().into_owned(),
+                    output_dir: keep_out.to_string_lossy().into_owned(),
+                    conflict_policy: ConflictPolicy::Overwrite,
+                    progressive_delete_archive: false,
+                    ..Default::default()
+                },
+                &noop_ctx(JobKind::Extract),
+            )
+            .expect("keep extract");
+        assert!(archive_path.exists(), "disabled progressive delete must keep archive");
+
+        // 3) Full extract with progressive_delete_archive = true MUST extract all files & delete archive
+        let del_out = tmp.path().join("del");
+        ZipEngine
+            .extract(
+                &ExtractArchiveOptions {
+                    archive_path: archive_path.to_string_lossy().into_owned(),
+                    output_dir: del_out.to_string_lossy().into_owned(),
+                    conflict_policy: ConflictPolicy::Overwrite,
+                    progressive_delete_archive: true,
+                    ..Default::default()
+                },
+                &noop_ctx(JobKind::Extract),
+            )
+            .expect("progressive delete extract");
+        assert!(!archive_path.exists(), "full extract must remove archive");
+        for (name, data) in &blobs {
+            assert_eq!(fs::read(del_out.join("src").join(name)).unwrap(), *data);
+        }
     }
 }

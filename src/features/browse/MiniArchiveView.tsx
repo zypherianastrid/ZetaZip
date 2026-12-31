@@ -87,6 +87,7 @@ const DEMO_MINI_ENTRIES: ArchiveEntryInfo[] = [
 export function MiniArchiveView({ archivePath }: MiniArchiveViewProps) {
   const locale = useAppStore((s) => s.locale);
   const preserveZoneId = useAppStore((s) => s.preserveZoneId);
+  const progressiveDeleteArchive = useAppStore((s) => s.progressiveDeleteArchive);
   const openFolderAfterExtract = useAppStore((s) => s.openFolderAfterExtract);
   const t = useT(locale);
   const pushToast = useToastStore((s) => s.push);
@@ -233,6 +234,7 @@ export function MiniArchiveView({ archivePath }: MiniArchiveViewProps) {
           smartExtract: false,
           eliminateDupRoot: true,
           preserveZoneId,
+          progressiveDeleteArchive,
         },
         (ev) => {
           upsertEvent(ev);

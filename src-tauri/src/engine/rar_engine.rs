@@ -9,6 +9,9 @@ use tempfile::TempDir;
 use unrar::error::{Code as UnrarCode, UnrarError};
 use unrar::Archive as RarArchive;
 
+use crate::engine::hatch_reclaim::{
+    collect_archive_delete_targets, try_delete_files_after_extract,
+};
 use crate::engine::io_helpers::{
     collect_source_files_with_progress, resolve_conflict_path, AtomicOutputFile,
 };
@@ -461,6 +464,11 @@ impl ArchiveFormat for RarEngine {
         let base_dest = Path::new(&opts.output_dir);
         fs::create_dir_all(base_dest)?;
 
+        let delete_targets = if opts.progressive_delete_archive && opts.selected_entries.is_none() {
+            Some(collect_archive_delete_targets(archive_path))
+        } else {
+            None
+        };
         let source = RarSourceGuard::open(archive_path)?;
         let mut guard = BombGuard::new(opts.limits.clone(), source.len());
         let zone_id = if opts.preserve_zone_id {
@@ -589,6 +597,11 @@ impl ArchiveFormat for RarEngine {
             ctx.report_progress(processed, est_total, Some(&rel_str));
             extracted += 1;
             cursor = next_cursor;
+        }
+
+        drop(source);
+        if let Some(targets) = delete_targets {
+            try_delete_files_after_extract(&targets);
         }
 
         Ok(ExtractResult {

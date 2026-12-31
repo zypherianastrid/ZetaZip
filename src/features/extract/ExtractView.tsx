@@ -71,6 +71,7 @@ export function ExtractView({
   const defaultConflictPolicy = useAppStore((s) => s.defaultConflictPolicy);
   const eliminateDupRootDefault = useAppStore((s) => s.eliminateDupRoot);
   const preserveZoneIdDefault = useAppStore((s) => s.preserveZoneId);
+  const progressiveDeleteDefault = useAppStore((s) => s.progressiveDeleteArchive);
   const openFolderAfterExtractDefault = useAppStore((s) => s.openFolderAfterExtract);
   const t = useT(locale);
   const pushToast = useToastStore((s) => s.push);
@@ -94,8 +95,12 @@ export function ExtractView({
   const [eliminateDupRoot, setEliminateDupRoot] = useState(eliminateDupRootDefault);
   const [preserveZoneId, setPreserveZoneId] = useState(preserveZoneIdDefault);
   const [openFolderAfter, setOpenFolderAfter] = useState(openFolderAfterExtractDefault);
-  const [deleteAfterExtract, setDeleteAfterExtract] = useState(false);
+  const [progressiveDeleteArchive, setProgressiveDeleteArchive] = useState(progressiveDeleteDefault);
   const [maxRatio, setMaxRatio] = useState(100);
+
+  useEffect(() => {
+    setProgressiveDeleteArchive(progressiveDeleteDefault);
+  }, [progressiveDeleteDefault]);
 
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [doneDir, setDoneDir] = useState<string | null>(null);
@@ -298,6 +303,7 @@ export function ExtractView({
               smartExtract: mode === 'smart',
               eliminateDupRoot,
               preserveZoneId,
+              progressiveDeleteArchive,
             },
             (ev) => {
               upsertEvent(ev);
@@ -414,6 +420,7 @@ export function ExtractView({
           smartExtract: mode === 'smart',
           eliminateDupRoot,
           preserveZoneId,
+          progressiveDeleteArchive,
         },
         (ev) => {
           upsertEvent(ev);
@@ -804,9 +811,14 @@ export function ExtractView({
                     label={locale === 'en' ? 'Open folder when finished' : 'Buka folder setelah selesai'}
                   />
                   <Switch
-                    checked={deleteAfterExtract}
-                    onChange={setDeleteAfterExtract}
-                    label={locale === 'en' ? 'Delete archive after extraction' : 'Hapus arsip setelah ekstraksi'}
+                    checked={progressiveDeleteArchive}
+                    onChange={setProgressiveDeleteArchive}
+                    label={
+                      locale === 'en'
+                        ? 'Delete archive progressively while extracting'
+                        : 'Hapus arsip bertahap saat ekstraksi'
+                    }
+                    data-testid="extract-progressive-delete"
                   />
                   <Select
                     label={locale === 'en' ? 'Overwrite existing files' : 'Jika file sudah ada'}

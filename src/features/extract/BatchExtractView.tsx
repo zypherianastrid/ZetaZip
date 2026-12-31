@@ -44,6 +44,7 @@ export function BatchExtractView({
   const defaultConflictPolicy = useAppStore((s) => s.defaultConflictPolicy);
   const eliminateDupRootDefault = useAppStore((s) => s.eliminateDupRoot);
   const preserveZoneIdDefault = useAppStore((s) => s.preserveZoneId);
+  const progressiveDeleteDefault = useAppStore((s) => s.progressiveDeleteArchive);
   const t = useT(locale);
   const pushToast = useToastStore((s) => s.push);
   const upsertEvent = useJobStore((s) => s.upsertEvent);
@@ -58,6 +59,7 @@ export function BatchExtractView({
     defaultConflictPolicy,
     eliminateDupRootDefault,
     preserveZoneIdDefault,
+    progressiveDeleteDefault,
     locale,
     upsertEvent,
     pushToast,
@@ -66,6 +68,7 @@ export function BatchExtractView({
     defaultConflictPolicy,
     eliminateDupRootDefault,
     preserveZoneIdDefault,
+    progressiveDeleteDefault,
     locale,
     upsertEvent,
     pushToast,
@@ -105,6 +108,7 @@ export function BatchExtractView({
                 smartExtract: mode === 'smart',
                 eliminateDupRoot: opts.eliminateDupRootDefault,
                 preserveZoneId: opts.preserveZoneIdDefault,
+                progressiveDeleteArchive: opts.progressiveDeleteDefault,
               },
               (ev) => {
                 if (!mountedRef.current) return;
