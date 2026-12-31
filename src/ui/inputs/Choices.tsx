@@ -407,7 +407,7 @@ export function SegmentedControl<T extends string>({
   options,
   value,
   onChange,
-  ariaLabel = 'Pilihan segmen',
+  ariaLabel = 'Segmented control',
   className,
   'data-testid': testId,
 }: SegmentedControlProps<T>) {
@@ -513,7 +513,7 @@ export function Tabs<T extends string>({
   items,
   value,
   onChange,
-  ariaLabel = 'Tab navigasi',
+  ariaLabel = 'Navigation tabs',
   'data-testid': testId,
 }: TabsProps<T>) {
   const tabRefs = useRef<Array<HTMLElement | null>>([]);

@@ -80,13 +80,13 @@ export function ToolsView({
   }, [initialTab]);
 
   // Checksum state
-  const [csFile, setCsFile] = useState('D:\\Arsip\\proyek-desain.7z');
+  const [csFile, setCsFile] = useState('');
   const [csExpected, setCsExpected] = useState('');
   const [csResult, setCsResult] = useState<ChecksumResult | null>(null);
   const [csLoading, setCsLoading] = useState(false);
 
   // Batch manifest verifier (.sha256 / .sfv)
-  const [batchManifestPath, setBatchManifestPath] = useState('D:\\Arsip\\CHECKSUMS.sha256');
+  const [batchManifestPath, setBatchManifestPath] = useState('');
   const [batchResults, setBatchResults] = useState<BatchChecksumEntry[]>([]);
   const [batchLoading, setBatchLoading] = useState(false);
 
@@ -95,27 +95,24 @@ export function ToolsView({
   const [testBanner, setTestBanner] = useState<{ ok: boolean; text: string } | null>(null);
 
   // Convert state
-  const [convSource, setConvSource] = useState('D:\\Arsip\\laporan-2025.zip');
+  const [convSource, setConvSource] = useState('');
   const [convFormat, setConvFormat] = useState<ArchiveFormatKind>('sevenZ');
-  const [convTarget, setConvTarget] = useState('D:\\Arsip\\laporan-2025.7z');
+  const [convTarget, setConvTarget] = useState('');
   const [convLevel, setConvLevel] = useState(5);
 
   // Merge state
-  const [mergeSources, setMergeSources] = useState<string[]>([
-    'D:\\Arsip\\bagian-1.zip',
-    'D:\\Arsip\\bagian-2.zip',
-  ]);
+  const [mergeSources, setMergeSources] = useState<string[]>([]);
   const [mergeFormat, setMergeFormat] = useState<ArchiveFormatKind>('zip');
-  const [mergeTarget, setMergeTarget] = useState('D:\\Arsip\\gabungan.zip');
+  const [mergeTarget, setMergeTarget] = useState('');
 
   // [OPTIMASI-20] Ed25519 Archive Signing & Dual-Cipher Cascade Vault state
-  const [edTargetFile, setEdTargetFile] = useState('D:\\Arsip\\proyek-desain.7z');
-  const [edSigPath, setEdSigPath] = useState('D:\\Arsip\\proyek-desain.7z.zzsig');
+  const [edTargetFile, setEdTargetFile] = useState('');
+  const [edSigPath, setEdSigPath] = useState('');
   const [edPublicKeyHex, setEdPublicKeyHex] = useState('');
   const [edSecretKeyHex, setEdSecretKeyHex] = useState('');
   const [edStatus, setEdStatus] = useState<{ valid: boolean; text: string } | null>(null);
-  const [vaultInputPath, setVaultInputPath] = useState('D:\\Arsip\\proyek-desain.7z');
-  const [vaultPassword, setVaultPassword] = useState('ZetaZipVault#2026');
+  const [vaultInputPath, setVaultInputPath] = useState('');
+  const [vaultPassword, setVaultPassword] = useState('');
   const [cascadeStatus, setCascadeStatus] = useState('');
 
   const runChecksum = async () => {
@@ -202,14 +199,22 @@ export function ToolsView({
         (ev) => {
           upsertEvent(ev);
           if (ev.status === 'completed') {
-            pushToast({ tone: 'success', title: 'Konversi selesai', description: convTarget });
+            pushToast({
+              tone: 'success',
+              title: locale === 'en' ? 'Conversion completed' : 'Konversi selesai',
+              description: convTarget,
+            });
           } else if (ev.status === 'failed' && ev.error) {
             const loc = localizeError(ev.error, locale);
             pushToast({ tone: 'danger', title: loc.title, description: loc.description });
           }
         }
       );
-      pushToast({ tone: 'info', title: 'Konversi masuk antrian', description: convTarget });
+      pushToast({
+        tone: 'info',
+        title: locale === 'en' ? 'Conversion queued' : 'Konversi masuk antrian',
+        description: convTarget,
+      });
     } catch (err) {
       const loc = localizeError(err, locale);
       pushToast({ tone: 'danger', title: loc.title, description: loc.description });
@@ -221,7 +226,7 @@ export function ToolsView({
     if (!isTauriRuntime()) {
       pushToast({
         tone: 'success',
-        title: 'Penggabungan arsip selesai',
+        title: locale === 'en' ? 'Archives merged' : 'Penggabungan arsip selesai',
         description: mergeTarget,
       });
       return;
@@ -237,14 +242,22 @@ export function ToolsView({
         (ev) => {
           upsertEvent(ev);
           if (ev.status === 'completed') {
-            pushToast({ tone: 'success', title: 'Gabung arsip selesai', description: mergeTarget });
+            pushToast({
+              tone: 'success',
+              title: locale === 'en' ? 'Archives merged' : 'Gabung arsip selesai',
+              description: mergeTarget,
+            });
           } else if (ev.status === 'failed' && ev.error) {
             const loc = localizeError(ev.error, locale);
             pushToast({ tone: 'danger', title: loc.title, description: loc.description });
           }
         }
       );
-      pushToast({ tone: 'info', title: 'Penggabungan masuk antrian', description: mergeTarget });
+      pushToast({
+        tone: 'info',
+        title: locale === 'en' ? 'Merge queued' : 'Penggabungan masuk antrian',
+        description: mergeTarget,
+      });
     } catch (err) {
       const loc = localizeError(err, locale);
       pushToast({ tone: 'danger', title: loc.title, description: loc.description });
@@ -758,10 +771,10 @@ export function ToolsView({
               <Box className="ap-card" style={{ padding: '18px' }}>
                 <Stack gap="14px">
                   <PathField
-                    label="Pilih arsip"
+                    label={locale === 'en' ? 'Select archive' : 'Pilih arsip'}
                     value={testPath}
                     onChange={setTestPath}
-                    placeholder="D:\\Arsip\\proyek-desain.7z"
+                    placeholder={locale === 'en' ? 'C:\\path\\to\\archive.7z' : 'C:\\lokasi\\arsip.7z'}
                     onBrowse={() =>
                       void pickFilesDialog({ multiple: false }).then((p) => p[0] && setTestPath(p[0]))
                     }
@@ -772,12 +785,20 @@ export function ToolsView({
                     disabled={!testPath.trim()}
                     onClick={() => void runIntegrityTest()}
                   >
-                    Uji Integritas Arsip
+                    {locale === 'en' ? 'Test Archive Integrity' : 'Uji Integritas Arsip'}
                   </Button>
                   {testBanner ? (
                     <Banner
                       tone={testBanner.ok ? 'success' : 'danger'}
-                      title={testBanner.ok ? 'Integritas valid' : 'Verifikasi gagal'}
+                      title={
+                        testBanner.ok
+                          ? locale === 'en'
+                            ? 'Integrity valid'
+                            : 'Integritas valid'
+                          : locale === 'en'
+                            ? 'Verification failed'
+                            : 'Verifikasi gagal'
+                      }
                       description={testBanner.text}
                     />
                   ) : null}
@@ -793,16 +814,21 @@ export function ToolsView({
               <Box className="ap-card" style={{ padding: '18px' }}>
                 <Stack gap="14px">
                   <PathField
-                    label="Arsip sumber (ZIP, 7z, RAR, ISO, TAR.*)"
+                    label={
+                      locale === 'en'
+                        ? 'Source archive (ZIP, 7z, RAR, ISO, TAR.*)'
+                        : 'Arsip sumber (ZIP, 7z, RAR, ISO, TAR.*)'
+                    }
                     value={convSource}
                     onChange={setConvSource}
+                    placeholder={locale === 'en' ? 'Select source archive…' : 'Pilih arsip sumber…'}
                     onBrowse={() =>
                       void pickFilesDialog({ multiple: false }).then((p) => p[0] && setConvSource(p[0]))
                     }
                   />
                   <Grid columns={2} gap="12px">
                     <Select
-                      label="Format tujuan"
+                      label={locale === 'en' ? 'Target format' : 'Format tujuan'}
                       value={convFormat}
                       onChange={setConvFormat}
                       options={[
@@ -814,7 +840,7 @@ export function ToolsView({
                       ]}
                     />
                     <Slider
-                      label="Level kompresi"
+                      label={locale === 'en' ? 'Compression level' : 'Level kompresi'}
                       valueLabel={`Level ${convLevel}`}
                       value={convLevel}
                       min={1}
@@ -823,9 +849,10 @@ export function ToolsView({
                     />
                   </Grid>
                   <PathField
-                    label="Simpan hasil konversi ke"
+                    label={locale === 'en' ? 'Save converted archive to' : 'Simpan hasil konversi ke'}
                     value={convTarget}
                     onChange={setConvTarget}
+                    placeholder={locale === 'en' ? 'Choose output path…' : 'Pilih lokasi hasil…'}
                     onBrowse={() =>
                       void pickSaveArchiveDialog(convTarget).then((p) => p && setConvTarget(p))
                     }
@@ -833,10 +860,11 @@ export function ToolsView({
                   <Button
                     variant="primary"
                     icon="swap"
+                    disabled={!convSource.trim() || !convTarget.trim()}
                     onClick={() => void runConvert()}
                     data-testid="tools-convert-run"
                   >
-                    Mulai Konversi
+                    {locale === 'en' ? 'Start Conversion' : 'Mulai Konversi'}
                   </Button>
                 </Stack>
               </Box>
@@ -850,7 +878,11 @@ export function ToolsView({
               <Box className="ap-card" style={{ padding: '18px' }}>
                 <Stack gap="14px">
                   <Stack direction="row" align="center" justify="space-between">
-                    <Text weight="medium">Daftar arsip sumber ({mergeSources.length})</Text>
+                    <Text weight="medium">
+                      {locale === 'en'
+                        ? `Source archives (${mergeSources.length})`
+                        : `Daftar arsip sumber (${mergeSources.length})`}
+                    </Text>
                     <Button
                       size="sm"
                       icon="plus"
@@ -862,30 +894,38 @@ export function ToolsView({
                         })
                       }
                     >
-                      Tambah arsip
+                      {locale === 'en' ? 'Add archives' : 'Tambah arsip'}
                     </Button>
                   </Stack>
-                  <Stack gap="6px">
-                    {mergeSources.map((src, idx) => (
-                      <Box key={src} className="ap-file-row" style={{ height: '40px' }}>
-                        <Icon name="archive" size={16} style={{ color: 'var(--accent)' }} />
-                        <Text truncate style={{ flex: 1 }}>
-                          {src}
-                        </Text>
-                        <IconButton
-                          icon="close"
-                          label="Hapus"
-                          size="sm"
-                          onClick={() =>
-                            setMergeSources((prev) => prev.filter((_, i) => i !== idx))
-                          }
-                        />
-                      </Box>
-                    ))}
-                  </Stack>
+                  {mergeSources.length === 0 ? (
+                    <Text variant="caption" tone="muted">
+                      {locale === 'en'
+                        ? 'Add at least two archives to merge into one output.'
+                        : 'Tambahkan minimal dua arsip untuk digabungkan.'}
+                    </Text>
+                  ) : (
+                    <Stack gap="6px">
+                      {mergeSources.map((src, idx) => (
+                        <Box key={src} className="ap-file-row" style={{ height: '40px' }}>
+                          <Icon name="archive" size={16} style={{ color: 'var(--accent)' }} />
+                          <Text truncate style={{ flex: 1 }}>
+                            {src}
+                          </Text>
+                          <IconButton
+                            icon="close"
+                            label={locale === 'en' ? 'Remove' : 'Hapus'}
+                            size="sm"
+                            onClick={() =>
+                              setMergeSources((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                          />
+                        </Box>
+                      ))}
+                    </Stack>
+                  )}
                   <Grid columns={2} gap="12px">
                     <Select
-                      label="Format gabungan"
+                      label={locale === 'en' ? 'Merged format' : 'Format gabungan'}
                       value={mergeFormat}
                       onChange={setMergeFormat}
                       options={[
@@ -896,9 +936,10 @@ export function ToolsView({
                       ]}
                     />
                     <PathField
-                      label="Output gabungan"
+                      label={locale === 'en' ? 'Output archive' : 'Output gabungan'}
                       value={mergeTarget}
                       onChange={setMergeTarget}
+                      placeholder={locale === 'en' ? 'Choose output path…' : 'Pilih lokasi output…'}
                       onBrowse={() =>
                         void pickSaveArchiveDialog(mergeTarget).then((p) => p && setMergeTarget(p))
                       }
@@ -907,11 +948,11 @@ export function ToolsView({
                   <Button
                     variant="primary"
                     icon="merge"
-                    disabled={mergeSources.length < 2}
+                    disabled={mergeSources.length < 2 || !mergeTarget.trim()}
                     onClick={() => void runMerge()}
                     data-testid="tools-merge-run"
                   >
-                    Gabung Sekarang
+                    {locale === 'en' ? 'Merge Now' : 'Gabung Sekarang'}
                   </Button>
                 </Stack>
               </Box>
@@ -1012,16 +1053,30 @@ export function ToolsView({
                       onBrowse={() => void pickFilesDialog({ multiple: false }).then((p) => p[0] && setVaultInputPath(p[0]))}
                     />
                     <PasswordField
-                      label="Password Vault"
+                      label={locale === 'en' ? 'Vault password' : 'Password Vault'}
                       value={vaultPassword}
                       onChange={setVaultPassword}
                       showStrengthMeter={false}
+                      placeholder={locale === 'en' ? 'Enter a strong password…' : 'Masukkan kata sandi kuat…'}
                     />
                     <Stack direction="row" gap="8px">
-                      <Button size="sm" variant="primary" icon="lock" onClick={() => void handleCascadeEncrypt()} data-testid="tools-cascade-encrypt-btn">
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        icon="lock"
+                        disabled={!vaultInputPath.trim() || !vaultPassword.trim()}
+                        onClick={() => void handleCascadeEncrypt()}
+                        data-testid="tools-cascade-encrypt-btn"
+                      >
                         {locale === 'en' ? 'Lock into .zzvault' : 'Enkripsi ke .zzvault'}
                       </Button>
-                      <Button size="sm" icon="key" onClick={() => void handleCascadeDecrypt()} data-testid="tools-cascade-decrypt-btn">
+                      <Button
+                        size="sm"
+                        icon="key"
+                        disabled={!vaultInputPath.trim() || !vaultPassword.trim()}
+                        onClick={() => void handleCascadeDecrypt()}
+                        data-testid="tools-cascade-decrypt-btn"
+                      >
                         {locale === 'en' ? 'Unlock .zzvault' : 'Buka .zzvault'}
                       </Button>
                     </Stack>

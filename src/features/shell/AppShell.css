@@ -592,7 +592,8 @@
   .ap-footer-card {
     display: flex;
     align-items: center;
-    gap: 14px;
+    flex-wrap: wrap;
+    gap: 10px 14px;
     min-height: 60.5px;
     box-sizing: border-box;
     padding: 12px 24px;

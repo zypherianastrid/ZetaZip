@@ -231,7 +231,7 @@
     border: 1px solid var(--zz-input-border);
     border-radius: 8px;
     padding: 3px;
-    gap: 2px;
+    gap: 4px;
   }
 
   .ap-segmented.ap-format-segmented .ap-segmented-item {
@@ -240,8 +240,9 @@
     border-radius: 6px;
     padding: 0 4px;
     font-family: var(--font-sans);
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 500;
+    white-space: nowrap;
   }
 
   .ap-segmented.ap-format-segmented .ap-segmented-item[aria-selected='true'] {

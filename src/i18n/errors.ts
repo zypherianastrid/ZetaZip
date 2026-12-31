@@ -10,8 +10,8 @@ export interface LocalizedErrorMessage {
 const errorTable: Record<Locale, Record<ErrorCode, LocalizedErrorMessage>> = {
   id: {
     INVALID_PATH: {
-      title: 'Lokasi atau nama file tidak valid',
-      description: 'Path sumber atau tujuan kosong atau mengandung karakter yang tidak diizinkan.',
+      title: 'Lokasi tidak valid atau tidak ditemukan',
+      description: 'Path sumber atau tujuan kosong, tidak ditemukan di disk, atau mengandung karakter yang tidak diizinkan.',
       suggestion: 'Periksa kembali folder tujuan dan pastikan semua file sumber masih tersedia.',
     },
     PATH_TRAVERSAL: {
@@ -72,9 +72,9 @@ const errorTable: Record<Locale, Record<ErrorCode, LocalizedErrorMessage>> = {
   },
   en: {
     INVALID_PATH: {
-      title: 'Invalid file or folder path',
-      description: 'The source or destination path is empty or contains invalid characters.',
-      suggestion: 'Verify the destination path and confirm all source files still exist.',
+      title: 'Invalid path or file not found',
+      description: 'The source or destination path is empty, does not exist on disk, or contains invalid characters.',
+      suggestion: 'Verify the path and confirm the file or folder exists.',
     },
     PATH_TRAVERSAL: {
       title: 'Security: Unsafe path blocked',

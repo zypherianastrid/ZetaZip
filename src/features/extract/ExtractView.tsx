@@ -512,15 +512,11 @@ export function ExtractView({
           {!archivePath ? (
             <>
               <Box
-                role="button"
-                tabIndex={0}
+                role="region"
+                aria-label={locale === 'en' ? 'Archive drop area' : 'Area lepas arsip'}
                 data-testid="extract-dropzone"
-                onClick={() => void handlePickArchive()}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    void handlePickArchive();
-                  }
+                onClick={(e) => {
+                  if (e.target === e.currentTarget) void handlePickArchive();
                 }}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => {

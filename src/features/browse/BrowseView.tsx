@@ -1897,9 +1897,13 @@ export function BrowseView({
                         ? t.nav.documents
                         : activeDiskPath ?? (locale === 'en' ? 'Local Disk' : 'Disk Lokal')}
                 </Text>
-                <Text variant="mono" tone="muted" truncate>
-                  {quickAccessListing?.currentDir ?? '…'}
-                </Text>
+                {quickAccessListing?.currentDir &&
+                quickAccessListing.currentDir.toLowerCase() !==
+                  (activeDiskPath ?? '').toLowerCase() ? (
+                  <Text variant="mono" tone="muted" truncate>
+                    {quickAccessListing.currentDir}
+                  </Text>
+                ) : null}
               </Stack>
               <Stack direction="row" gap="8px" style={{ flex: 'none' }}>
                 <Button
@@ -1910,18 +1914,22 @@ export function BrowseView({
                 >
                   {locale === 'en' ? 'This PC' : 'PC Ini'}
                 </Button>
-                {quickAccessListing?.parentDir ? (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    icon="arrow-up"
-                    onClick={() =>
-                      void listLocalDirectory(quickAccessListing.parentDir!).then(setQuickAccessListing)
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon="arrow-up"
+                  onClick={() => {
+                    if (quickAccessListing?.parentDir) {
+                      void listLocalDirectory(quickAccessListing.parentDir).then(
+                        setQuickAccessListing
+                      );
+                    } else {
+                      setActiveQuickAccess('this-pc', null);
                     }
-                  >
-                    {locale === 'en' ? 'Up' : 'Naik'}
-                  </Button>
-                ) : null}
+                  }}
+                >
+                  {locale === 'en' ? 'Up' : 'Naik'}
+                </Button>
                 {quickAccessSelected ? (
                   <Button
                     size="sm"

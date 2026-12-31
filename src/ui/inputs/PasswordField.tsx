@@ -47,8 +47,8 @@ export function PasswordField({
   error,
   disabled = false,
   showStrengthMeter = true,
-  toggleLabelShow = 'Tampilkan kata sandi',
-  toggleLabelHide = 'Sembunyikan kata sandi',
+  toggleLabelShow = 'Show password',
+  toggleLabelHide = 'Hide password',
   'data-testid': testId,
 }: PasswordFieldProps) {
   const [visible, setVisible] = useState(false);

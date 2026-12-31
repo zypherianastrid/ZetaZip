@@ -155,7 +155,7 @@ export function Toast({ toast, onRemove }: ToastProps) {
       </Stack>
       <IconButton
         icon="close"
-        label="Tutup notifikasi"
+        label="Dismiss notification"
         size="sm"
         onClick={() => setOpen(false)}
       />

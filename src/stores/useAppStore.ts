@@ -435,7 +435,7 @@ export const useAppStore = create<AppState>((set) => {
     activeArchiveTabId: DEFAULT_DEMO_TABS[0]?.id ?? null,
     isMaximized: false,
     runtimeMeta: {
-      version: '1.9.0',
+      version: '1.9.1',
       platform: 'windows',
       arch: 'x86_64',
       threads: 8,

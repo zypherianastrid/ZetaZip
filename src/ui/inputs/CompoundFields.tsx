@@ -86,7 +86,7 @@ export function NumberField({
         <Stack direction="row" gap="4px">
           <IconButton
             icon="minus"
-            label="Kurangi"
+            label="Decrease"
             size="sm"
             disabled={disabled || value <= min}
             data-testid={testId ? `${testId}-dec` : undefined}
@@ -94,7 +94,7 @@ export function NumberField({
           />
           <IconButton
             icon="plus"
-            label="Tambah"
+            label="Increase"
             size="sm"
             disabled={disabled || value >= max}
             data-testid={testId ? `${testId}-inc` : undefined}
@@ -118,7 +118,7 @@ export interface SearchFieldProps {
 export function SearchField({
   value,
   onChange,
-  placeholder = 'Cari…',
+  placeholder = 'Search…',
   disabled = false,
   onSubmit,
   'data-testid': testId,
@@ -145,7 +145,7 @@ export function SearchField({
       {value.length > 0 ? (
         <IconButton
           icon="close"
-          label="Bersihkan pencarian"
+          label="Clear search"
           size="sm"
           onClick={() => onChange('')}
         />
@@ -292,7 +292,7 @@ export function TagInput({
   label,
   tags,
   onChange,
-  placeholder = 'Tambah pola lalu tekan Enter…',
+  placeholder = 'Add pattern and press Enter…',
   disabled = false,
   'data-testid': testId,
 }: TagInputProps) {

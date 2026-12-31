@@ -330,7 +330,7 @@ export function AppShell() {
   });
   const [quickCompressTask, setQuickCompressTask] = useState<{
     paths: string[];
-    format: 'zip' | 'sevenZ' | 'rar' | 'tarZst';
+    format: 'zip' | 'sevenZ' | 'rar' | 'tarZst' | 'iso';
   } | null>(() => {
     if (typeof window === 'undefined') return null;
     const params = new URLSearchParams(window.location.search);
@@ -340,7 +340,7 @@ export function AppShell() {
     const allPaths = qPaths.length > 0 ? qPaths : qPath ? [qPath] : [];
     if (
       allPaths.length > 0 &&
-      (qFmt === 'zip' || qFmt === 'sevenZ' || qFmt === 'rar' || qFmt === 'tarZst')
+      (qFmt === 'zip' || qFmt === 'sevenZ' || qFmt === 'rar' || qFmt === 'tarZst' || qFmt === 'iso')
     ) {
       return { paths: allPaths, format: qFmt };
     }
@@ -849,22 +849,19 @@ export function AppShell() {
           <Box className="zz-toolbar" data-testid="browse-toolbar">
             <Box
               role="button"
-              tabIndex={0}
+              tabIndex={browseArchivePath && !activeQuickAccess ? 0 : -1}
+              aria-disabled={!browseArchivePath || Boolean(activeQuickAccess) ? 'true' : undefined}
               className="zz-tbtn pri"
               data-testid="browse-extract-all-btn"
               onClick={() => {
                 if (browseArchivePath && !activeQuickAccess) {
                   browseHandlers?.onExtractTo();
-                } else {
-                  setActiveNav('extract');
                 }
               }}
               onKeyDown={(e) =>
                 handleActionKeyDown(e, () => {
                   if (browseArchivePath && !activeQuickAccess) {
                     browseHandlers?.onExtractTo();
-                  } else {
-                    setActiveNav('extract');
                   }
                 })
               }
@@ -872,8 +869,6 @@ export function AppShell() {
                 handleActionKeyUp(e, () => {
                   if (browseArchivePath && !activeQuickAccess) {
                     browseHandlers?.onExtractTo();
-                  } else {
-                    setActiveNav('extract');
                   }
                 })
               }
@@ -1249,41 +1244,39 @@ export function AppShell() {
                 </>
               ) : null}
 
-              {activeNav !== 'browse' ? (
-                <>
-                  <Text className="zz-lbl" style={{ margin: '0 0 8px' }}>
-                    {t.nav.workspaceSection}
-                  </Text>
-                  <Box className="zz-nav-group" role="tablist" aria-orientation="vertical" style={{ marginBottom: '24px' }}>
-                    {WORKSPACE_NAV_ITEMS.map((item) => {
-                      const isActive = item.id === activeNav && !activeQuickAccess;
-                      const isSolidActive = isActive && item.id === 'queue';
-                      return (
-                        <Box
-                          key={item.id}
-                          role="tab"
-                          tabIndex={0}
-                          aria-selected={isActive}
-                          data-testid={`sidebar-nav-${item.id}`}
-                          data-active={isActive ? 'true' : 'false'}
-                          data-solid={isSolidActive ? 'true' : undefined}
-                          className={`zz-nav ${isActive ? 'on' : ''}`}
-                          onClick={() => {
-                            if (item.id === 'browse') setActiveQuickAccess(null);
-                            setActiveNav(item.id);
-                          }}
-                          onKeyDown={(e) =>
-                            handleActionKeyDown(e, () => {
-                              if (item.id === 'browse') setActiveQuickAccess(null);
-                              setActiveNav(item.id);
-                            })
-                          }
-                          onKeyUp={(e) =>
-                            handleActionKeyUp(e, () => {
-                              if (item.id === 'browse') setActiveQuickAccess(null);
-                              setActiveNav(item.id);
-                            })
-                          }
+              <Text className="zz-lbl" style={{ margin: '0 0 8px' }}>
+                {t.nav.workspaceSection}
+              </Text>
+              <Box className="zz-nav-group" role="tablist" aria-label={t.nav.workspaceSection} aria-orientation="vertical" style={{ marginBottom: '20px' }}>
+                {WORKSPACE_NAV_ITEMS.map((item) => {
+                  const isActive = item.id === activeNav && !activeQuickAccess;
+                  const isSolidActive = isActive && item.id === 'queue';
+                  return (
+                    <Box
+                      key={item.id}
+                      role="tab"
+                      tabIndex={0}
+                      aria-selected={isActive}
+                      data-testid={`sidebar-nav-${item.id}`}
+                      data-active={isActive ? 'true' : 'false'}
+                      data-solid={isSolidActive ? 'true' : undefined}
+                      className={`zz-nav ${isActive ? 'on' : ''}`}
+                      onClick={() => {
+                        if (item.id === 'browse') setActiveQuickAccess(null);
+                        setActiveNav(item.id);
+                      }}
+                      onKeyDown={(e) =>
+                        handleActionKeyDown(e, () => {
+                          if (item.id === 'browse') setActiveQuickAccess(null);
+                          setActiveNav(item.id);
+                        })
+                      }
+                      onKeyUp={(e) =>
+                        handleActionKeyUp(e, () => {
+                          if (item.id === 'browse') setActiveQuickAccess(null);
+                          setActiveNav(item.id);
+                        })
+                      }
                         >
                           <Icon name={item.icon} size={16} className="zz-nav-ico" />
                           <Text truncate className="zz-nav-text">
@@ -1296,8 +1289,6 @@ export function AppShell() {
                       );
                     })}
                   </Box>
-                </>
-              ) : null}
 
               <Text
                 className="zz-lbl"

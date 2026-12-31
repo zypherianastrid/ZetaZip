@@ -15,7 +15,7 @@
 
 <p align="center">
   <a href="https://github.com/zypherianastrid/ZetaZip/releases/latest">
-    <img src="docs/badges/release-v1.9.0-id.svg" alt="Unduh Installer Windows x64 v1.9.0" />
+    <img src="docs/badges/release-v1.9.1-id.svg" alt="Unduh Installer Windows x64 v1.9.1" />
   </a>
   <img src="docs/badges/tauri-v2.svg" alt="Tauri v2" />
   <img src="docs/badges/rust-engine-id.svg" alt="Rust Core" />
@@ -28,7 +28,17 @@
 
 **ZetaZip** adalah software pengelola arsip desktop untuk Windows x64 yang dirancang untuk kecepatan tinggi dan UI tetap responsif saat menangani arsip berukuran besar maupun folder dengan puluhan ribu file kecil. Seluruh proses I/O file, kompresi, ekstraksi, kriptografi, checksum, serta komputasi GPU berjalan di backend native Rust, sedangkan antarmuka React + TypeScript berkomunikasi secara asinkron melalui Tauri IPC.
 
-### Yang Baru di v1.9.0
+### Yang Baru di v1.9.1
+
+- **Perbaikan Keamanan & QA Menyeluruh (13 Bug Terverifikasi via Rust + Playwright + `nexus-windows`)**:
+  - Menghapus password default hardcoded di Cascade Vault (`vaultPassword` kini kosong `''` dan tombol *Lock/Unlock* nonaktif saat kosong).
+  - Menampilkan navigasi **`WORKSPACE`** secara permanen di mode `Browse` agar semua tab dapat langsung diakses sejak aplikasi dibuka.
+  - Memperbaiki footer `CreateView` pada ukuran minimum (`960×640`) agar tombol `Start compression` tidak terpotong, merapikan jarak tab format (`7z`, `ZIP`, `RAR`, `ZST`, `ISO`), menonaktifkan `Start compression` / `Extract to…` saat kosong, dan menonaktifkan `Encrypt file names` saat password kosong.
+  - Meningkatkan kontras warna **`Blue`**, **`Mint/Emerald`**, dan **`Violet` gelap** hingga memenuhi **WCAG AA (`>= 4.5:1`)** termasuk mode `system`.
+  - Melokalkan seluruh teks/toast `Tools`, tombol `History`, dan `aria-label` komponen global saat mode English; mengosongkan nilai default fiktif `D:\Arsip\...`; memperjelas pesan error `INVALID_PATH`.
+  - Menyaring file/folder Windows `HIDDEN`/`SYSTEM`/`REPARSE_POINT` di Explorer `C:\`, mengaktifkan tombol `Up` ke `PC Ini` dari root drive, menghapus duplikasi heading `C:\`, memperbaiki semantik dropzone bersarang, serta menambah dukungan routing **`?quick=iso`**.
+
+### Sebelumnya di v1.9.0
 
 - **Penghapusan Arsip Bertahap Saat Ekstraksi (Ala HatchZip)**:
   - Aktif secara default untuk ekstraksi penuh dan bisa dimatikan kapan saja di **Pengaturan → Perilaku Konfirmasi** (`Hapus arsip bertahap saat ekstraksi (hemat ruang disk)`) maupun langsung di tab **Ekstrak**.
@@ -169,9 +179,9 @@ Diukur pada build Release (`opt-level = 3`, `lto = "fat"`, `codegen-units = 1`) 
 
 ## Unduh Installer (Windows 64-bit)
 
-Unduh installer resmi 64-bit (NSIS) berikon **ZetaZip** beserta registrasi menu klik-kanan Explorer Windows 11 dari [**GitHub Releases (`v1.9.0`)**](https://github.com/zypherianastrid/ZetaZip/releases/tag/v1.9.0):
+Unduh installer resmi 64-bit (NSIS) berikon **ZetaZip** beserta registrasi menu klik-kanan Explorer Windows 11 dari [**GitHub Releases (`v1.9.1`)**](https://github.com/zypherianastrid/ZetaZip/releases/tag/v1.9.1):
 
-- **`ZetaZip_1.9.0_x64-setup.exe`** (`Windows 10 / 11 x86_64`)
+- **`ZetaZip_1.9.1_x64-setup.exe`** (`Windows 10 / 11 x86_64`)
 
 > Catatan Akselerasi GPU: Deteksi CUDA Driver &amp; OpenCL, pre-screening/benchmark entropi di GPU, dan manajemen batas VRAM berjalan otomatis pada GPU yang mendukung. Kompresi stream lossless penuh di GPU via NVIDIA nvCOMP aktif otomatis apabila `nvcomp64*.dll` diletakkan di sebelah `zetazip.exe` atau di `%CUDA_PATH%\bin`; bila belum terpasang, ZetaZip beralih mulus ke CPU SIMD (`zlib-rs` AVX2 + `zstdmt`).
 

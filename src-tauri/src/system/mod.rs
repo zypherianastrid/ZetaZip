@@ -864,6 +864,17 @@ pub fn list_local_directory(dir_path: Option<&str>) -> Result<LocalDirListing, A
         let Ok(em) = fs::symlink_metadata(&path) else {
             continue;
         };
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::fs::MetadataExt;
+            const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
+            const FILE_ATTRIBUTE_SYSTEM: u32 = 0x4;
+            const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+            let attrs = em.file_attributes();
+            if (attrs & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM | FILE_ATTRIBUTE_REPARSE_POINT)) != 0 {
+                continue;
+            }
+        }
         let is_dir = em.is_dir();
         let name = entry.file_name().to_string_lossy().into_owned();
         entries.push(LocalDirEntry {

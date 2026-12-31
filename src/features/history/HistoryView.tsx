@@ -277,13 +277,13 @@ export function HistoryView({ onOpenInBrowse }: HistoryViewProps) {
                   {item.outputPath ? (
                     <IconButton
                       icon="copy"
-                      label="Salin path"
+                      label={locale === 'en' ? 'Copy path' : 'Salin path'}
                       size="sm"
                       onClick={() => {
                         void copyTextToClipboard(item.outputPath!);
                         pushToast({
                           tone: 'info',
-                          title: 'Path disalin',
+                          title: locale === 'en' ? 'Path copied' : 'Path disalin',
                           description: item.outputPath!,
                         });
                       }}
@@ -291,7 +291,7 @@ export function HistoryView({ onOpenInBrowse }: HistoryViewProps) {
                   ) : null}
                   <IconButton
                     icon="close"
-                    label="Hapus riwayat"
+                    label={locale === 'en' ? 'Remove entry' : 'Hapus riwayat'}
                     size="sm"
                     onClick={() => removeHistoryItem(item.id)}
                   />

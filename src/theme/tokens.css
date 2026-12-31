@@ -80,7 +80,7 @@
     --zz-t2: #a1a1aa;
     --zz-t3: #828691;
     --zz-acc: #6857e8;
-    --zz-acc-hover: #7667ee;
+    --zz-acc-hover: #6d5ce3;
     --zz-acc-ink: #b8b0ff;
     --zz-acc-bg: rgba(104, 87, 232, 0.20);
     --zz-mint: #52d6c2;
@@ -426,17 +426,17 @@
 
   /* Optional Accent Presets — updates ALL interactive, nav, chip, dropzone, and selection tokens */
   :root[data-accent='violet'] {
-    --accent: #6857e8;
-    --accent-hover: #7667ee;
-    --accent-active: #5645d6;
+    --accent: #6150e0;
+    --accent-hover: #5242cf;
+    --accent-active: #4637c4;
     --accent-contrast: #ffffff;
     --accent-subtle: rgba(104, 87, 232, 0.2);
     --accent-nav-fg: #b8b0ff;
-    --zz-acc: #6857e8;
-    --zz-acc-hover: #7667ee;
+    --zz-acc: #6150e0;
+    --zz-acc-hover: #5242cf;
     --zz-acc-ink: #b8b0ff;
     --zz-acc-bg: rgba(104, 87, 232, 0.2);
-    --zz-nav-solid-bg: #6857e8;
+    --zz-nav-solid-bg: #5b4bd6;
     --zz-selected-bg: rgba(104, 87, 232, 0.2);
     --zz-selected-hover: rgba(104, 87, 232, 0.28);
     --zz-selected-active: rgba(104, 87, 232, 0.34);
@@ -488,7 +488,7 @@
     --zz-acc-hover: #38bdf8;
     --zz-acc-ink: #bae6fd;
     --zz-acc-bg: rgba(56, 189, 248, 0.18);
-    --zz-nav-solid-bg: #0284c7;
+    --zz-nav-solid-bg: #0369a1;
     --zz-selected-bg: rgba(56, 189, 248, 0.18);
     --zz-selected-hover: rgba(56, 189, 248, 0.25);
     --zz-selected-active: rgba(56, 189, 248, 0.32);
@@ -504,17 +504,17 @@
   }
 
   :root[data-theme='light'][data-accent='blue'] {
-    --accent: #0284c7;
-    --accent-hover: #0369a1;
-    --accent-active: #075985;
+    --accent: #0369a1;
+    --accent-hover: #075985;
+    --accent-active: #0c4a6e;
     --accent-contrast: #ffffff;
     --accent-subtle: #e0f2fe;
     --accent-nav-fg: #0369a1;
-    --zz-acc: #0284c7;
-    --zz-acc-hover: #0369a1;
+    --zz-acc: #0369a1;
+    --zz-acc-hover: #075985;
     --zz-acc-ink: #0369a1;
     --zz-acc-bg: #e0f2fe;
-    --zz-nav-solid-bg: #0284c7;
+    --zz-nav-solid-bg: #0369a1;
     --zz-selected-bg: #e0f2fe;
     --zz-selected-hover: #bae6fd;
     --zz-selected-active: #7dd3fc;
@@ -540,7 +540,7 @@
     --zz-acc-hover: #2dd4bf;
     --zz-acc-ink: #5eead4;
     --zz-acc-bg: rgba(82, 214, 194, 0.18);
-    --zz-nav-solid-bg: #0d9488;
+    --zz-nav-solid-bg: #0f766e;
     --zz-selected-bg: rgba(82, 214, 194, 0.18);
     --zz-selected-hover: rgba(82, 214, 194, 0.25);
     --zz-selected-active: rgba(82, 214, 194, 0.32);
@@ -556,17 +556,17 @@
   }
 
   :root[data-theme='light'][data-accent='emerald'] {
-    --accent: #0d9488;
-    --accent-hover: #0f766e;
-    --accent-active: #115e59;
+    --accent: #0f766e;
+    --accent-hover: #115e59;
+    --accent-active: #134e4a;
     --accent-contrast: #ffffff;
     --accent-subtle: #ccfbf1;
     --accent-nav-fg: #0f766e;
-    --zz-acc: #0d9488;
-    --zz-acc-hover: #0f766e;
+    --zz-acc: #0f766e;
+    --zz-acc-hover: #115e59;
     --zz-acc-ink: #0f766e;
     --zz-acc-bg: #e6faf6;
-    --zz-nav-solid-bg: #0d9488;
+    --zz-nav-solid-bg: #0f766e;
     --zz-selected-bg: #e6faf6;
     --zz-selected-hover: #ccf2ec;
     --zz-selected-active: #99e6da;
@@ -718,20 +718,20 @@
     }
 
     :root[data-theme='system'][data-accent='blue'] {
-      --accent: #0284c7;
-      --accent-hover: #0369a1;
-      --accent-active: #075985;
+      --accent: #0369a1;
+      --accent-hover: #075985;
+      --accent-active: #0c4a6e;
       --accent-contrast: #ffffff;
       --accent-subtle: #e0f2fe;
       --accent-nav-bg: #e0f2fe;
       --accent-nav-fg: #075985;
-      --zz-acc: #0284c7;
-      --zz-acc-hover: #0369a1;
+      --zz-acc: #0369a1;
+      --zz-acc-hover: #075985;
       --zz-acc-ink: #075985;
       --zz-acc-bg: #e0f2fe;
       --zz-nav-on-bg: #e0f2fe;
       --zz-nav-on-fg: #075985;
-      --zz-nav-solid-bg: #0284c7;
+      --zz-nav-solid-bg: #0369a1;
       --zz-nav-solid-fg: #ffffff;
       --zz-selected-bg: #e0f2fe;
       --zz-selected-hover: #bae6fd;
@@ -748,20 +748,20 @@
     }
 
     :root[data-theme='system'][data-accent='emerald'] {
-      --accent: #0d9488;
-      --accent-hover: #0f766e;
-      --accent-active: #115e59;
+      --accent: #0f766e;
+      --accent-hover: #115e59;
+      --accent-active: #134e4a;
       --accent-contrast: #ffffff;
       --accent-subtle: #e6faf6;
       --accent-nav-bg: #e6faf6;
       --accent-nav-fg: #115e59;
-      --zz-acc: #0d9488;
-      --zz-acc-hover: #0f766e;
+      --zz-acc: #0f766e;
+      --zz-acc-hover: #115e59;
       --zz-acc-ink: #115e59;
       --zz-acc-bg: #e6faf6;
       --zz-nav-on-bg: #e6faf6;
       --zz-nav-on-fg: #115e59;
-      --zz-nav-solid-bg: #0d9488;
+      --zz-nav-solid-bg: #0f766e;
       --zz-nav-solid-fg: #ffffff;
       --zz-selected-bg: #e6faf6;
       --zz-selected-hover: #ccf2ec;

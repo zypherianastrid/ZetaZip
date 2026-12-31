@@ -594,15 +594,11 @@ export function CreateView({
         >
           {sources.length === 0 ? (
             <Box
-              role="button"
-              tabIndex={0}
+              role="region"
+              aria-label={locale === 'en' ? 'File drop area' : 'Area lepas file'}
               data-testid="create-dropzone"
-              onClick={() => void handlePickFiles()}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  void handlePickFiles();
-                }
+              onClick={(e) => {
+                if (e.target === e.currentTarget) void handlePickFiles();
               }}
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
@@ -627,8 +623,8 @@ export function CreateView({
                 flexDirection: 'column',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: '12px',
-                padding: '28px 24px',
+                gap: '8px',
+                padding: '16px 20px',
                 borderRadius: '12px',
                 backgroundColor: 'var(--zz-dropzone-bg)',
                 border: '1.5px dashed var(--zz-dropzone-border)',
@@ -637,7 +633,9 @@ export function CreateView({
               }}
               data-empty-state="true"
             >
-              <CreateDropArtwork size={116} />
+              <Box style={{ flex: 'none' }}>
+                <CreateDropArtwork size={116} />
+              </Box>
               <Stack gap="4px" align="center">
                 <Text
                   as="h2"
@@ -820,8 +818,8 @@ export function CreateView({
                     { value: 'sevenZ', label: '7z' },
                     { value: 'zip', label: 'ZIP' },
                     { value: 'rar', label: 'RAR' },
-                    { value: 'tarZst', label: 'TAR.ZST' },
-                    { value: 'tarGz', label: 'TAR.GZ' },
+                    { value: 'tarZst', label: 'ZST' },
+                    { value: 'iso', label: 'ISO' },
                   ]}
                 />
               </Stack>
@@ -860,8 +858,8 @@ export function CreateView({
               </Stack>
 
               <Switch
-                checked={isSevenZ ? encryptNames : false}
-                disabled={!isSevenZ}
+                checked={isSevenZ && password.trim().length > 0 ? encryptNames : false}
+                disabled={!isSevenZ || password.trim().length === 0}
                 onChange={setEncryptNames}
                 icon="lock"
                 label={t.create.encryptNamesLabel}
@@ -891,7 +889,7 @@ export function CreateView({
                 onChange={setSplitVolume}
                 data-testid="create-split"
                 options={[
-                  { value: 'none', label: "Tidak dibagi (Don't split)" },
+                  { value: 'none', label: locale === 'en' ? "Don't split" : 'Tidak dibagi' },
                   { value: '10m', label: '10 MB' },
                   { value: '100m', label: '100 MB' },
                   { value: '700m', label: '700 MB (CD)' },
@@ -982,7 +980,7 @@ export function CreateView({
                     ) : null}
                   </Stack>
                   <Select
-                    label="Format tambahan"
+                    label={locale === 'en' ? 'Additional format' : 'Format tambahan'}
                     value={format}
                     onChange={handleFormatChange}
                     options={[
@@ -995,22 +993,22 @@ export function CreateView({
                       { value: 'tarXz', label: 'TAR.XZ' },
                       { value: 'tarZst', label: 'TAR.ZST' },
                       { value: 'iso', label: 'ISO (ISO 9660 + Joliet)' },
-                      { value: 'gz', label: 'GZ (Berkas tunggal)' },
-                      { value: 'zst', label: 'ZST (Berkas tunggal)' },
-                      { value: 'lz4', label: 'LZ4 (Berkas tunggal)' },
+                      { value: 'gz', label: locale === 'en' ? 'GZ (Single file)' : 'GZ (Berkas tunggal)' },
+                      { value: 'zst', label: locale === 'en' ? 'ZST (Single file)' : 'ZST (Berkas tunggal)' },
+                      { value: 'lz4', label: locale === 'en' ? 'LZ4 (Single file)' : 'LZ4 (Berkas tunggal)' },
                     ]}
                   />
                   <Select
-                    label="Ukuran dictionary (7z)"
+                    label={locale === 'en' ? 'Dictionary size (7z)' : 'Ukuran dictionary (7z)'}
                     value={dictSizeMb}
                     disabled={!isSevenZ}
                     onChange={setDictSizeMb}
                     data-testid="create-dict-size"
                     options={[
-                      { value: '0', label: 'Otomatis' },
+                      { value: '0', label: locale === 'en' ? 'Auto' : 'Otomatis' },
                       { value: '4', label: '4 MB' },
-                      { value: '16', label: '16 MB (Seimbang)' },
-                      { value: '64', label: '64 MB (Maksimal)' },
+                      { value: '16', label: locale === 'en' ? '16 MB (Balanced)' : '16 MB (Seimbang)' },
+                      { value: '64', label: locale === 'en' ? '64 MB (Maximum)' : '64 MB (Maksimal)' },
                     ]}
                   />
                   <NumberField
@@ -1118,7 +1116,7 @@ export function CreateView({
           </Stack>
         ) : (
           <>
-            <Box style={{ flex: '1 1 360px', minWidth: '320px', maxWidth: '520px' }}>
+            <Box style={{ flex: '1 1 200px', minWidth: '180px', maxWidth: '480px' }}>
               <PathField
                 value={outputPath}
                 onChange={(next) => {
@@ -1126,7 +1124,11 @@ export function CreateView({
                   setOutputPath(next);
                 }}
                 prefixLabel={`${t.create.saveToLabel}:`}
-                placeholder={`D:\\Arsip\\proyek.${formatExtension(format)}`}
+                placeholder={
+                  locale === 'en'
+                    ? `C:\\Archives\\project.${formatExtension(format)}`
+                    : `D:\\Arsip\\proyek.${formatExtension(format)}`
+                }
                 separateBrowseButton
                 browseLabel="Browse..."
                 onBrowse={() => {
@@ -1140,21 +1142,20 @@ export function CreateView({
                 data-testid="create-output-path"
               />
             </Box>
-            <Box style={{ flex: '1 1 16px' }} />
-            <Stack direction="row" align="center" gap="8px" style={{ flex: 'none' }}>
+            <Stack direction="row" align="center" gap="8px" style={{ flex: '0 1 auto', minWidth: 0, marginLeft: 'auto' }}>
               {sources.length > 0 ? (
-                <Stack gap="1px" style={{ textAlign: 'right' }}>
-                  <Text variant="mono" weight="medium" style={{ fontSize: '12px', lineHeight: '16px' }}>
+                <Stack gap="1px" style={{ textAlign: 'right', minWidth: 0 }}>
+                  <Text variant="mono" weight="medium" truncate style={{ fontSize: '12px', lineHeight: '16px' }}>
                     {estimating ? t.create.estimating : `≈ ${formatBytes(estimatedBytes, locale)}`}
                   </Text>
-                  <Text variant="mono" tone="success" style={{ fontSize: '12px', lineHeight: '16px' }}>
+                  <Text variant="mono" tone="success" truncate style={{ fontSize: '12px', lineHeight: '16px' }}>
                     {`${t.create.fromTotal} ${formatBytes(totalInputBytes, locale)} · ${t.create.savings} ${savingsPct}%`}
                   </Text>
                 </Stack>
               ) : (
-                <Stack direction="row" align="center" gap="6px" style={{ color: 'var(--zz-warning-ink)' }}>
-                  <Icon name="warning" size={15} />
-                  <Text variant="caption" style={{ color: 'inherit', fontWeight: 500 }}>
+                <Stack direction="row" align="center" gap="6px" style={{ color: 'var(--zz-warning-ink)', minWidth: 0 }}>
+                  <Icon name="warning" size={15} style={{ flex: 'none' }} />
+                  <Text variant="caption" truncate style={{ color: 'inherit', fontWeight: 500 }}>
                     {t.create.noFilesError}
                   </Text>
                 </Stack>
@@ -1165,8 +1166,10 @@ export function CreateView({
               variant="primary"
               icon="compress"
               shortcut="Ctrl+Enter"
+              disabled={sources.length === 0}
               onClick={handleStartClick}
               data-testid="create-start-btn"
+              style={{ flex: 'none' }}
             >
               {t.create.startButton}
             </Button>

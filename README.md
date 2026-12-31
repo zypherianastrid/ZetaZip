@@ -15,7 +15,7 @@
 
 <p align="center">
   <a href="https://github.com/zypherianastrid/ZetaZip/releases/latest">
-    <img src="docs/badges/release-v1.9.0-en.svg" alt="Download Windows x64 Setup v1.9.0" />
+    <img src="docs/badges/release-v1.9.1-en.svg" alt="Download Windows x64 Setup v1.9.1" />
   </a>
   <img src="docs/badges/tauri-v2.svg" alt="Tauri v2" />
   <img src="docs/badges/rust-core.svg" alt="Rust Core" />
@@ -28,7 +28,17 @@
 
 **ZetaZip** is a fast, native desktop archive manager designed for Windows x64. All archive I/O, compression, decompression, cryptography, checksums, and GPU acceleration run in a native Rust core while keeping the React UI responsive and decoupled via Tauri IPC.
 
-### What's New in v1.9.0
+### What's New in v1.9.1
+
+- **Security & QA Bug-Fix Sweep (13 Fixes Verified with Rust + Playwright + `nexus-windows`)**:
+  - Removed hardcoded Cascade Vault default password (`vaultPassword` now starts empty and locks controls until provided).
+  - Kept the **`WORKSPACE`** navigation section always visible in `Browse` mode so all tools/views remain directly reachable on startup.
+  - Fixed responsive `CreateView` footer wrapping at minimum window size (`960×640`), spaced format segmented tabs (`7z`, `ZIP`, `RAR`, `ZST`, `ISO`), disabled `Start compression` / `Extract to…` when empty, and disabled `Encrypt file names` without a password.
+  - Fixed WCAG AA (`>= 4.5:1`) contrast across **`Blue`**, **`Mint/Emerald`**, and dark **`Violet`** presets (including `system` light media rules).
+  - Localized remaining Indonesian UI labels, `Tools` tabs/toasts, `History` buttons, and shared primitive `aria-label`s in English mode; removed placeholder fake `D:\Arsip\...` default values; clarified `INVALID_PATH` error text for missing files.
+  - Filtered hidden/system OS items & NTFS junctions in `list_local_directory` (`C:\` Explorer), enabled `Up` navigation to `This PC` at drive roots, removed duplicate `C:\` heading, fixed nested dropzone button semantics, and added **`?quick=iso`** Quick Compress routing.
+
+### Previously in v1.9.0
 
 - **Progressive In-Place Archive Deletion During Extraction (HatchZip-style)**:
   - Enabled by default for user-initiated full extractions to minimize peak disk usage, and toggleable in **Settings → Confirmation Behavior** (`Delete archive progressively while extracting (save disk space)`) or directly inside the **Extract** view.
@@ -169,9 +179,9 @@ Measured in Release mode (`opt-level = 3`, `lto = "fat"`, `codegen-units = 1`) v
 
 ## Installation (Windows 64-bit)
 
-Download the latest packaged 64-bit NSIS installer (with custom **ZetaZip** branding & automatic Windows 11 Explorer context menu registration) from [**GitHub Releases (`v1.9.0`)**](https://github.com/zypherianastrid/ZetaZip/releases/tag/v1.9.0):
+Download the latest packaged 64-bit NSIS installer (with custom **ZetaZip** branding & automatic Windows 11 Explorer context menu registration) from [**GitHub Releases (`v1.9.1`)**](https://github.com/zypherianastrid/ZetaZip/releases/tag/v1.9.1):
 
-- **`ZetaZip_1.9.0_x64-setup.exe`** (`Windows 10 / 11 x86_64`)
+- **`ZetaZip_1.9.1_x64-setup.exe`** (`Windows 10 / 11 x86_64`)
 
 > Optional GPU Codec Note: CUDA Driver &amp; OpenCL hardware detection, GPU entropy pre-screening/benchmarking, and VRAM budgeting work out of the box when compatible GPU drivers are installed. Full GPU lossless LZ4/Zstd/Deflate stream compression activates automatically if NVIDIA's redistributable `nvcomp64*.dll` is placed beside `zetazip.exe` or in `%CUDA_PATH%\bin`; otherwise ZetaZip seamlessly runs its `zlib-rs` AVX2 SIMD + `zstdmt` CPU fallback.
 

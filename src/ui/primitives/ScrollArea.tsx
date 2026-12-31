@@ -139,7 +139,7 @@ export function ScrollArea({
         className="ap-scrollarea-viewport"
         onScroll={handleScroll}
         tabIndex={hasOverflow ? 0 : undefined}
-        aria-label={hasOverflow || !viewportRole ? (rest['aria-label'] ?? 'Area gulir') : undefined}
+        aria-label={hasOverflow || !viewportRole ? (rest['aria-label'] ?? 'Scrollable area') : undefined}
       >
         {children}
       </Box>

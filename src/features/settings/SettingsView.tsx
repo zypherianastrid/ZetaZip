@@ -145,8 +145,8 @@ export function SettingsView() {
 
   // [OPTIMASI-21] Offline Scheduled Backup & Ed25519 Signed Updater state
   const [backupNameDraft, setBackupNameDraft] = useState('');
-  const [backupSourceDraft, setBackupSourceDraft] = useState('D:\\Dokumen');
-  const [backupOutputDraft, setBackupOutputDraft] = useState('D:\\Backup');
+  const [backupSourceDraft, setBackupSourceDraft] = useState('');
+  const [backupOutputDraft, setBackupOutputDraft] = useState('');
   const [backupRetentionDraft, setBackupRetentionDraft] = useState(5);
   const [updateManifestInput, setUpdateManifestInput] = useState('');
   const [updaterStatus, setUpdaterStatus] = useState('');
@@ -1134,7 +1134,7 @@ export function SettingsView() {
                 label={locale === 'en' ? 'Offline Ed25519 release manifest JSON (optional)' : 'JSON manifest rilis Ed25519 offline (opsional)'}
                 value={updateManifestInput}
                 onChange={setUpdateManifestInput}
-                placeholder='{"version":"1.9.0","downloadUrl":"...","publicKeyHex":"...","signatureHex":"..."}'
+                placeholder='{"version":"1.9.1","downloadUrl":"...","publicKeyHex":"...","signatureHex":"..."}'
               />
               <Stack direction="row" gap="8px">
                 <Button
